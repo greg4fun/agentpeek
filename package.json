@@ -1,0 +1,55 @@
+{
+  "name": "agentpeek",
+  "version": "0.1.0",
+  "description": "See what your AI coding agents are doing behind your back: thinking, every file read or diff, and each shell step animated live in a small window or on any spare phone/screen. Works with Claude Code, Codex, Gemini CLI, OpenCode, Kimi, Qwen, Pi and any tmux/CLI agent. Zero dependencies.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Greg Stencel",
+  "homepage": "https://github.com/greg4fun/agentpeek#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/greg4fun/agentpeek.git"
+  },
+  "bugs": {
+    "url": "https://github.com/greg4fun/agentpeek/issues"
+  },
+  "keywords": [
+    "ai-agents",
+    "claude-code",
+    "codex",
+    "gemini-cli",
+    "opencode",
+    "tmux",
+    "agent-monitor",
+    "observability",
+    "cli",
+    "developer-tools",
+    "zero-dependencies"
+  ],
+  "bin": {
+    "agentpeek": "bin/agentpeek.mjs"
+  },
+  "main": "lib/client.mjs",
+  "exports": {
+    ".": "./lib/client.mjs",
+    "./shell": "./lib/shell.mjs",
+    "./steps": "./lib/steps.mjs",
+    "./tree": "./lib/tree.mjs",
+    "./server": "./lib/server.mjs"
+  },
+  "files": [
+    "bin",
+    "lib",
+    "web",
+    "examples",
+    "README.md",
+    "PROTOCOL.md",
+    "LICENSE.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

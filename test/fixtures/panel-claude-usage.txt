@@ -1,0 +1,18 @@
+
+❯ /cost
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Session
+  Estimated cost:         $0.0000
+  Total duration (wall):  11s
+
+  Current week (all models)
+  █████████████████                                  34% used
+  Resets Dec 12 at 2pm
+
+  What's contributing to your usage?
+  64%  Start fresh when you switch tasks · run /clear
+  10%  Turn off a plugin when you don't need it
+
+  ←/→ to switch · f to fix 2 of 3 · d to show day · w to show week · Esc to close
+

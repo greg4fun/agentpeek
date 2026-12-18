@@ -1,0 +1,1307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#070b16">
+<title>agentpeek</title>
+<style>
+:root{--bg:#070b16;--panel:#0e1526;--panel2:#131c33;--line:#22304f;--txt:#dbe6ff;--dim:#7f8fb5;--faint:#46557a;
+ --read:#38d6ff;--write:#4ade80;--del:#ff5d73;--search:#ffc14d;--nav:#8f8bff;--run:#c9d4f0;--git:#ff9248;--net:#ff6fd0;--think:#b78bff;--k:1;
+ --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(1200px 700px at 70% -10%,#16224a 0%,transparent 60%),var(--bg);color:var(--txt);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);background:#0a1020cc;backdrop-filter:blur(8px)}
+#light{width:11px;height:11px;border-radius:50%;background:var(--faint);flex:none}
+body[data-state=working] #light{background:var(--write);box-shadow:0 0 0 0 #4ade8088;animation:ping 1.4s infinite}
+body[data-state=thinking] #light{background:var(--think);animation:ping 1.4s infinite}
+body[data-state=waiting] #light{background:var(--search);animation:ping .9s infinite}
+@keyframes ping{0%{box-shadow:0 0 0 0 #ffffff55}100%{box-shadow:0 0 0 10px #ffffff00}}
+#status{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+#status small{color:var(--dim);font-weight:400;margin-left:6px}
+select,button{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:5px 8px;font:inherit;font-size:12px;max-width:190px}
+button{cursor:pointer}
+main{flex:1;min-height:0;display:flex;flex-direction:column;padding:12px 14px 6px;gap:10px}
+#pipe{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:34px}
+.chip{display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;background:var(--panel);border:1px solid var(--line);color:var(--dim);font-size:12px;max-width:230px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:.3s}
+.chip svg{width:14px;height:14px;flex:none}
+.chip.on{color:#fff;border-color:var(--c);background:color-mix(in srgb,var(--c) 22%,var(--panel));box-shadow:0 0 18px -4px var(--c);transform:scale(1.05)}
+.chip.was{color:var(--txt);border-color:color-mix(in srgb,var(--c) 45%,var(--line))}
+.join{color:var(--faint);font-size:11px;display:flex;align-items:center;gap:3px}
+.join.pipe{width:34px;height:8px;border-radius:4px;background:repeating-linear-gradient(90deg,var(--read) 0 4px,transparent 4px 10px);background-size:20px 8px;animation:flow .5s linear infinite;opacity:.8}
+@keyframes flow{to{background-position:20px 0}}
+#title{font-size:17px;font-weight:650;letter-spacing:-.01em;min-height:24px}
+#title em{font-style:normal;color:var(--c,var(--read))}
+#stage{flex:1;min-height:0;border:1px solid var(--line);border-radius:16px;background:linear-gradient(180deg,#101a31,#0b1222);position:relative;overflow:hidden;padding:16px;display:flex;flex-direction:column}
+#stage::before{content:"";position:absolute;inset:0;background:radial-gradient(500px 240px at 50% 0,color-mix(in srgb,var(--c,#38d6ff) 16%,transparent),transparent 70%);pointer-events:none;transition:1s}
+.sc{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;animation:in calc(var(--k)*.35s) both;overflow:hidden}
+@keyframes in{from{opacity:0;transform:translateY(8px) scale(.985)}}
+.late *{animation-delay:0s!important}
+.late .enter{animation:none!important}
+#cmd,.cmdline{font:12px/1.5 var(--mono);color:var(--faint);background:#080d1a;border:1px solid var(--line);border-radius:10px;padding:8px 10px;max-height:66px;overflow:hidden;white-space:pre-wrap;word-break:break-all}
+#cmd b,.cmdline b{color:#fff;font-weight:500;background:color-mix(in srgb,var(--c) 28%,transparent);border-radius:3px;box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 28%,transparent)}
+#cmd i,.cmdline i{font-style:normal;color:var(--dim)}
+/* shared pieces */
+.fc{display:flex;align-items:center;gap:10px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:9px 12px;min-width:0}
+.fc .ic{width:30px;height:36px;flex:none;border-radius:5px 11px 5px 5px;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 85%,#fff),color-mix(in srgb,var(--c) 55%,#000));display:grid;place-items:end center;font:700 9px var(--mono);color:#04101c;padding-bottom:4px;text-transform:uppercase}
+.fc.dir .ic{height:26px;border-radius:4px 8px 5px 5px;position:relative}
+.fc b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fc small{color:var(--dim);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+.fc>div{min-width:0;flex:1}
+.fc .n{font:700 20px var(--mono);color:var(--c)}
+.code{font:12px/1.55 var(--mono);background:#070c18;border:1px solid var(--line);border-radius:12px;padding:8px 0;position:relative;overflow:hidden;flex:0 1 auto;min-height:0}
+.ln{display:flex;gap:10px;padding:0 12px;white-space:pre;animation:lit calc(var(--k)*.5s) both;animation-delay:calc(var(--k)*var(--i)*90ms)}
+.ln u{text-decoration:none;color:var(--faint);width:34px;text-align:right;flex:none}
+.ln span{overflow:hidden;text-overflow:ellipsis}
+@keyframes lit{0%{opacity:.12}40%{opacity:1;background:color-mix(in srgb,var(--c) 26%,transparent);color:#fff}100%{opacity:1}}
+.ln.del{color:#ffb3bd;background:#ff5d7318;animation:del calc(var(--k)*.9s) both;animation-delay:calc(var(--k)*var(--i)*110ms)}
+.ln.del span{text-decoration:line-through;text-decoration-color:#ff5d73}
+@keyframes del{0%{opacity:0}30%{opacity:1}100%{opacity:.45}}
+.ln.add{color:#c9ffd9;background:#4ade8014;animation:type calc(var(--k)*.7s) both steps(30);animation-delay:calc(var(--k)*var(--i)*150ms)}
+@keyframes type{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+.beam{position:absolute;left:0;right:0;height:26px;background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--c) 40%,transparent),transparent);animation:beam calc(var(--k)*var(--d,1.4s)) ease-in-out both;pointer-events:none}
+@keyframes beam{from{top:-26px}to{top:100%}}
+.note{color:var(--dim);font-size:12.5px}
+.note b{color:var(--txt)}
+.cut{color:var(--faint);font:12px var(--mono);padding:2px 12px 0 56px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));grid-auto-rows:30px;gap:7px;overflow:hidden;flex:0 1 auto;min-height:30px}
+.tile{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:6px 9px;font:12px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;animation:pop calc(var(--k)*.35s) both cubic-bezier(.2,1.6,.4,1);animation-delay:calc(var(--k)*var(--i)*45ms)}
+.tile.d{color:var(--nav);border-color:#8f8bff55}
+.tile.d::before{content:"▸ "}
+@keyframes pop{from{opacity:0;transform:scale(.6)}}
+.out{font:12px/1.5 var(--mono);background:#05080f;border:1px solid var(--line);border-radius:12px;padding:8px 12px;color:#b8c7ea;overflow:hidden;min-height:0;flex:0 1 auto}
+.out div{white-space:pre;overflow:hidden;text-overflow:ellipsis;animation:in calc(var(--k)*.3s) both;animation-delay:calc(var(--k)*var(--i)*50ms)}
+.badge{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;background:color-mix(in srgb,var(--b,var(--c)) 20%,transparent);color:var(--b,var(--c));border:1px solid color-mix(in srgb,var(--b,var(--c)) 50%,transparent)}
+.spin{width:14px;height:14px;border-radius:50%;border:2px solid #ffffff30;border-top-color:var(--c);animation:rot .7s linear infinite;display:inline-block;vertical-align:-2px}
+@keyframes rot{to{transform:rotate(360deg)}}
+.fail{--b:var(--del)}
+/* cd */
+.crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:4px;font:13px var(--mono)}
+.crumb{padding:7px 11px;border-radius:9px;background:var(--panel2);border:1px solid var(--line);color:var(--dim);animation:hop calc(var(--k)*.4s) both;animation-delay:calc(var(--k)*var(--i)*230ms)}
+.crumb.new{color:#fff;border-color:var(--c)}
+.crumb.here{background:color-mix(in srgb,var(--c) 30%,var(--panel2));box-shadow:0 0 22px -3px var(--c)}
+.crumbs s{text-decoration:none;color:var(--faint)}
+@keyframes hop{0%{opacity:0;transform:translateX(-18px)}60%{transform:translateX(3px)}}
+/* count */
+.bars{display:flex;flex-direction:column;gap:7px;overflow:hidden}
+.bar{display:grid;grid-template-columns:minmax(90px,34%) 1fr 64px;gap:10px;align-items:center;font:12px var(--mono);animation:in calc(var(--k)*.3s) both;animation-delay:calc(var(--k)*var(--i)*120ms)}
+.bar span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left}
+.bar i{height:12px;border-radius:6px;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 40%,transparent),var(--c));width:calc(var(--w)*1%);min-width:3px;transform-origin:left;animation:grow calc(var(--k)*.9s) both cubic-bezier(.2,.8,.2,1);animation-delay:calc(var(--k)*var(--i)*120ms)}
+@keyframes grow{from{transform:scaleX(0)}}
+.bar em{font-style:normal;text-align:right;color:#fff;font-weight:700}
+.bar.tot{border-top:1px dashed var(--line);padding-top:7px;color:var(--c)}
+.bar.tot em{color:var(--c);font-size:15px}
+/* search */
+.lens{display:flex;align-items:center;gap:10px;font:600 15px var(--mono)}
+.lens svg{width:30px;height:30px;color:var(--c);animation:wob 1.2s ease-in-out infinite}
+@keyframes wob{50%{transform:translate(4px,-3px) rotate(8deg)}}
+.lens q{quotes:none;background:color-mix(in srgb,var(--c) 22%,transparent);border:1px solid var(--c);padding:3px 10px;border-radius:8px;color:#fff;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.deck{position:relative;height:96px;perspective:700px;flex:none}
+.card{position:absolute;top:22px;left:calc(var(--i)*(100% - 62px)/var(--n));width:58px;height:70px;border-radius:5px 12px 5px 5px;background:linear-gradient(160deg,#2a3a63,#18233f);border:1px solid #3a4d7d;transform:rotateY(-28deg);transform-origin:left;transition:transform .16s,background .3s,opacity .5s,border-color .3s;animation:deal calc(var(--k)*.4s) both;animation-delay:calc(var(--k)*var(--i)*14ms)}
+.card::after{content:"";position:absolute;inset:14px 8px auto;height:28px;background:repeating-linear-gradient(180deg,#ffffff26 0 2px,transparent 2px 7px)}
+@keyframes deal{from{opacity:0;transform:rotateY(-28deg) translateY(-30px)}}
+.card.look{transform:rotateY(-8deg) translateY(-20px);border-color:var(--c);background:linear-gradient(160deg,color-mix(in srgb,var(--c) 70%,#fff),color-mix(in srgb,var(--c) 40%,#000));z-index:5;box-shadow:0 0 26px -2px var(--c)}
+.card.hit{background:linear-gradient(160deg,#7bf0a4,#1c8a4a);border-color:var(--write);transform:rotateY(-18deg) translateY(-10px)}
+.card.miss{opacity:.42}
+.tick{font:12px var(--mono);color:var(--dim);height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tick b{color:var(--c)}
+.hits{display:flex;flex-direction:column;gap:5px;overflow:hidden;min-height:0}
+.hit{display:flex;gap:9px;align-items:baseline;font:12px var(--mono);background:#4ade8012;border:1px solid #4ade8040;border-radius:8px;padding:5px 9px;animation:slide calc(var(--k)*.35s) both;animation-delay:calc(var(--k)*var(--i)*70ms)}
+.hit b{color:var(--write);flex:none;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hit i{font-style:normal;color:#04101c;background:var(--write);border-radius:9px;padding:0 6px;font-weight:700;flex:none}
+.hit span{color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@keyframes slide{from{opacity:0;transform:translateX(-24px)}}
+/* funnel (pipe stages) */
+.funnel{display:grid;grid-template-columns:minmax(0,1fr) 92px minmax(0,1.3fr);gap:12px;align-items:center}
+.stack{display:flex;flex-direction:column;gap:5px}
+.stack i{display:block;height:7px;border-radius:4px;background:#3a4d7d;width:calc(var(--w)*1%)}
+.stack.in i{animation:feed calc(var(--k)*1.2s) both;animation-delay:calc(var(--k)*var(--i)*60ms)}
+.stack.in i.drop{animation-name:dropo}
+@keyframes feed{0%{opacity:.3}50%{opacity:1;background:var(--c);transform:translateX(14px)}100%{opacity:.55;transform:none}}
+@keyframes dropo{0%{opacity:.6}100%{opacity:.12;transform:translateY(6px)}}
+.stack.outp i{background:var(--c);animation:slide calc(var(--k)*.4s) both;animation-delay:calc(var(--k)*(.5s + var(--i)*70ms))}
+.gate{height:92px;display:grid;place-items:center;text-align:center;font:600 11px var(--mono);color:#fff;background:color-mix(in srgb,var(--c) 22%,var(--panel2));border:1px solid var(--c);clip-path:polygon(0 0,100% 22%,100% 78%,0 100%);padding:0 10px 0 6px}
+/* radar */
+.radar{width:74px;height:74px;border-radius:50%;flex:none;border:1px solid var(--c);background:radial-gradient(circle,transparent 30%,color-mix(in srgb,var(--c) 12%,transparent) 31% 32%,transparent 33% 62%,color-mix(in srgb,var(--c) 12%,transparent) 63% 64%,transparent 65%),conic-gradient(from 0deg,color-mix(in srgb,var(--c) 70%,transparent),transparent 28%);animation:rot 1.6s linear infinite}
+/* file ops */
+.lane{display:grid;grid-template-columns:1fr 60px 1fr;gap:10px;align-items:center}
+.lane .arrow{height:3px;background:linear-gradient(90deg,transparent,var(--c));position:relative;animation:grow calc(var(--k)*.6s) both;transform-origin:left}
+.lane .arrow::after{content:"";position:absolute;right:-2px;top:-5px;border:6px solid transparent;border-left-color:var(--c)}
+.fly{animation:fly calc(var(--k)*1.1s) both;animation-delay:calc(var(--k)*var(--i)*120ms)}
+@keyframes fly{0%{opacity:1}55%{opacity:1;transform:translateX(50px) scale(.9)}100%{opacity:.25;transform:translateX(50px) scale(.9)}}
+.land{animation:pop calc(var(--k)*.4s) both;animation-delay:calc(var(--k)*.7s)}
+.gone{animation:gone calc(var(--k)*1.2s) both;animation-delay:calc(var(--k)*var(--i)*130ms)}
+@keyframes gone{0%{transform:none;opacity:1}15%{transform:translateX(-5px)}30%{transform:translateX(5px)}45%{transform:none;opacity:1}100%{transform:translateY(46px) rotate(7deg) scale(.7);opacity:.08;filter:saturate(0)}}
+/* terminal */
+.term{background:#05080f;border:1px solid var(--line);border-radius:12px;overflow:hidden;flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
+.term>header{padding:6px 10px;border-bottom:1px solid var(--line);background:#0c1324;font:12px var(--mono);color:var(--dim);gap:6px}
+.term>header::before{content:"";width:9px;height:9px;border-radius:50%;background:#ff5f57;box-shadow:14px 0 #febc2e,28px 0 #28c840;margin-right:34px}
+.term .body{padding:9px 12px;font:12px/1.55 var(--mono);overflow:hidden}
+.typed{color:#fff;white-space:pre-wrap;word-break:break-all;animation:type calc(var(--k)*.8s) both steps(40)}
+.typed::before{content:"$ ";color:var(--c)}
+/* git */
+.graph{height:64px;position:relative;flex:none}
+.graph::before{content:"";position:absolute;left:0;right:14%;top:31px;height:3px;background:var(--c);opacity:.5;border-radius:2px}
+.dot{position:absolute;top:23px;left:calc(var(--i)*16% + 4%);width:19px;height:19px;border-radius:50%;background:var(--panel2);border:3px solid var(--c)}
+.dot.new{background:var(--c);animation:pop calc(var(--k)*.5s) both cubic-bezier(.2,1.8,.4,1);animation-delay:calc(var(--k)*.4s);box-shadow:0 0 22px var(--c)}
+.cloud{position:absolute;right:0;top:4px;font:600 11px var(--mono);color:var(--dim);border:1px dashed var(--line);border-radius:12px;padding:5px 9px}
+.pkt{position:absolute;top:27px;left:68%;width:11px;height:11px;border-radius:50%;background:var(--c);animation:up calc(var(--k)*.9s) infinite}
+.pkt.down{animation-direction:reverse}
+@keyframes up{from{transform:none;opacity:1}to{transform:translate(110px,-18px);opacity:0}}
+/* net */
+.wire{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center}
+.node{padding:10px 13px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);font:600 12.5px var(--mono);max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.node.far{border-color:var(--c);box-shadow:0 0 22px -6px var(--c)}
+.cable{height:3px;background:var(--line);position:relative;border-radius:2px}
+.cable i{position:absolute;top:-4px;width:11px;height:11px;border-radius:50%;background:var(--c);animation:go calc(var(--k)*1.1s) linear infinite;animation-delay:calc(var(--i)*-.37s)}
+.cable i.back{background:var(--write);animation-direction:reverse}
+@keyframes go{from{left:0;opacity:0}15%{opacity:1}85%{opacity:1}to{left:calc(100% - 11px);opacity:0}}
+.ring{width:84px;height:84px;border-radius:50%;background:conic-gradient(var(--c) calc(var(--p)*1%),var(--panel2) 0);display:grid;place-items:center;font:700 18px var(--mono)}
+.ring::before{content:"";position:absolute;width:66px;height:66px;border-radius:50%;background:#0b1222}
+.ring span{position:relative}
+/* talk */
+.bubble{max-width:92%;padding:12px 15px;border-radius:16px;font-size:15px;line-height:1.5;white-space:pre-wrap;overflow:hidden;animation:pop calc(var(--k)*.35s) both}
+/* What the agent wrote is Markdown: drawn as text, lists, code and tables, scrolling when it is long. */
+.bubble.md{white-space:normal;font-size:14px;max-width:100%;max-height:100%;overflow:auto;min-height:0;flex-shrink:1;scrollbar-width:thin;scrollbar-color:var(--line) transparent} .bubble.md>:last-child{margin-bottom:0} .bubble.md h3,.bubble.md h4{font-size:14.5px;margin:6px 0} .bubble.md li{margin:2px 0} .bubble.md pre{background:#070c18}
+.bubble.you{align-self:flex-end;background:#2b4bbd;border-bottom-right-radius:4px}
+.bubble.ai{align-self:flex-start;background:var(--panel2);border:1px solid var(--line);border-bottom-left-radius:4px}
+.who{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.08em}
+.who.r{text-align:right}
+#brain{position:absolute;inset:0;width:100%;height:100%}
+.thought{position:relative;margin:auto;text-align:center;max-width:86%}
+.thought h2{font-size:22px;margin:0 0 6px;font-weight:650;display:flex;gap:9px;align-items:center;justify-content:center}
+.thought h2 .sh{background:linear-gradient(90deg,#fff,var(--think),#fff);background-size:200%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:sheen 2.4s linear infinite}
+.thought h2 svg{width:26px;height:26px;flex:none}
+/* the brain that sits next to the word while an agent thinks */
+.brainy{color:var(--think);animation:brainbeat 1.3s ease-in-out infinite;transform-origin:center;overflow:visible}
+.brainy path:first-child{animation:lobe 1.3s ease-in-out infinite}.brainy path:last-child{animation:lobe 1.3s ease-in-out .65s infinite}
+@keyframes brainbeat{0%,100%{transform:scale(1);filter:drop-shadow(0 0 0 transparent)}50%{transform:scale(1.14);filter:drop-shadow(0 0 5px var(--think))}}
+@keyframes lobe{0%,100%{opacity:.55}50%{opacity:1}}
+#status svg.brainy{width:16px;height:16px;vertical-align:-3px;margin-left:7px}
+/* the agent's mark: its initial on its colour (not the vendor's logo) */
+.mark{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:6px;font:700 11px/1 -apple-system,"Segoe UI",sans-serif;color:#fff;background:var(--m,#44506e);vertical-align:-4px;margin-right:8px;flex:none;letter-spacing:0}
+.thought h2 .mark{width:26px;height:26px;font-size:14px;border-radius:8px;margin:0}
+.thought:has(.tlog){max-height:100%;display:flex;flex-direction:column;width:86%}
+.tlog{flex:0 1 auto;min-height:0;max-height:300px;overflow:auto;text-align:left;margin-top:8px;padding:2px 6px;scrollbar-width:thin}
+.tlog p{max-height:none;overflow:visible;padding:6px 10px;border-left:2px solid color-mix(in srgb,var(--think) 30%,transparent);margin:0 0 6px;opacity:.7;font-size:13px}
+.tlog p:last-child{opacity:1;border-left-color:var(--think)}
+.tlog time{display:block;font:10.5px var(--mono);color:var(--faint)}
+@keyframes sheen{to{background-position:-200%}}
+.thought p{color:#cdbcff;margin:0;font-size:13.5px;white-space:pre-wrap;max-height:130px;overflow:hidden}
+.todo{display:flex;gap:9px;align-items:center;padding:7px 11px;border-radius:9px;background:var(--panel2);border:1px solid var(--line);animation:slide calc(var(--k)*.3s) both;animation-delay:calc(var(--k)*var(--i)*90ms)}
+.todo i{width:16px;height:16px;border-radius:5px;border:2px solid var(--faint);flex:none;display:grid;place-items:center;font:700 10px sans-serif;font-style:normal}
+.todo.completed{color:var(--dim)}.todo.completed i{background:var(--write);border-color:var(--write);color:#04101c}
+.todo.in_progress i{border-color:var(--search);animation:rot 1.2s linear infinite;border-top-color:transparent;border-radius:50%}
+table.kv{font:12px var(--mono);border-collapse:collapse}.kv td{padding:3px 10px 3px 0;vertical-align:top;color:var(--dim)}.kv td+td{color:var(--txt);word-break:break-all}
+/* below the stage */
+#procs{display:flex;gap:6px;overflow:hidden;min-height:24px;align-items:center;font:11px var(--mono);color:var(--faint)}
+.proc{flex:none;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:2px 8px;border-radius:7px;background:#0d2a1c;border:1px solid #1f6b43;color:#9af0bd;animation:pop .25s both}
+.proc.end{opacity:.35;border-color:var(--line);background:none;color:var(--dim);transition:1s}
+.fsop{flex:none;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:2px 8px;border-radius:7px;border:1px solid color-mix(in srgb,var(--c) 50%,transparent);color:var(--c);animation:pop .25s both}
+#feedbar{flex:none;display:flex;align-items:center;gap:8px;padding:3px 10px;border-top:1px solid var(--line);background:#0a1020;font-size:11.5px;color:var(--dim);cursor:ns-resize;user-select:none;touch-action:none}
+#feedbar::before{content:"";width:26px;height:4px;border-radius:2px;background:var(--faint);opacity:.6}
+#feedbar b{font-weight:600;color:var(--txt)} #feedbar span{flex:1}
+#feedbar button{cursor:pointer;padding:1px 9px;font-size:11.5px;max-width:none}
+#feed{height:150px;flex:none;overflow:auto;padding:4px 10px 10px;background:#080d1a}
+.ev.think svg{animation:none} .ev.think.fresh svg{animation:brainbeat 1.3s ease-in-out 3}
+.ev{display:flex;gap:8px;align-items:center;padding:3px 6px;border-radius:7px;font-size:12.5px;color:var(--dim);cursor:pointer;white-space:nowrap}
+.ev:hover{background:var(--panel)}
+.ev svg{width:14px;height:14px;flex:none;color:var(--c)}
+.ev time{font:10.5px var(--mono);color:var(--faint);flex:none;width:52px}
+.ev span{overflow:hidden;text-overflow:ellipsis}
+.ev.tool span{color:var(--txt)}
+.ev .st{margin-left:auto;flex:none;width:8px;height:8px;border-radius:50%;background:var(--search);animation:ping 1s infinite}
+.ev.ok .st{background:var(--write);animation:none}.ev.bad .st{background:var(--del);animation:none}
+.ev.now{background:var(--panel2)}
+@media (max-height:620px){#feed{height:84px}}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important}}
+#task{padding:7px 14px;border-bottom:1px solid var(--line);background:#0b1224;font-size:12.5px;color:var(--txt);display:flex;gap:8px;align-items:baseline;cursor:pointer}
+#task[hidden],#transport[hidden],#hist[hidden]{display:none}
+#task i{font-style:normal;color:#7da2ff;flex:none;font-weight:600} #task span{flex:1;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical} #task.open span{-webkit-line-clamp:12} #task time{color:var(--faint);font:11px var(--mono);flex:none}
+#histbtn{cursor:pointer}
+body.replay header{background:color-mix(in srgb,var(--search) 16%,#0a1020)}
+#transport{border-top:1px solid var(--search);background:#0a1020;padding:8px 14px 10px;display:flex;flex-direction:column;gap:7px;font-size:12px}
+#tinfo{color:var(--dim)} #tinfo b{color:var(--txt)}
+#tline{display:flex;gap:6px;align-items:center} #tline button{cursor:pointer} #tseek{flex:1;accent-color:var(--search);min-width:0} #tplay{min-width:58px}
+#tacts{display:flex;gap:12px;align-items:center} #tacts a{color:var(--read);cursor:pointer;text-decoration:none} #tacts a:hover{text-decoration:underline} #tlive{cursor:pointer}
+#hist{position:fixed;inset:44px 0 0 0;background:var(--bg);z-index:15;display:flex;flex-direction:column}
+#histhead{display:flex;gap:10px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--line)} #histhead b{flex:none} #histnote{flex:1;color:var(--dim);font-size:12px} #histclose{cursor:pointer}
+#histlist{flex:1;overflow:auto;padding:8px 10px}
+/* the tree of a session, and the big buttons that lead to it once the agent is done */
+#treepane{position:fixed;inset:44px 0 0 0;background:var(--bg);z-index:16;display:flex;flex-direction:column} #treepane[hidden]{display:none}
+#treehead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:9px 14px;border-bottom:1px solid var(--line)} #treehead b{flex:1;min-width:120px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} #treehead a{color:var(--read);font-size:12px;text-decoration:none;cursor:pointer} #treehead a:hover{text-decoration:underline}
+#treeview{flex:1;min-height:0} #treeview>p{padding:14px;color:var(--dim)}
+#treepane .tv-detail .sc{flex:none;overflow:visible;animation:none;margin-top:10px} #treepane .tv-detail .sc+.sc{border-top:1px dashed var(--line);padding-top:12px} #treepane .tv-detail .deck{display:none}
+.bigrow{display:flex;gap:10px;flex-wrap:wrap;flex:none}
+.big{display:flex;align-items:center;gap:10px;max-width:none;padding:11px 18px;border-radius:13px;font-size:14.5px;font-weight:650;cursor:pointer;color:#fff;text-decoration:none;border:1px solid var(--b,var(--read));background:color-mix(in srgb,var(--b,var(--read)) 22%,var(--panel));box-shadow:0 0 22px -8px var(--b,var(--read))}
+.big:hover{background:color-mix(in srgb,var(--b,var(--read)) 36%,var(--panel))} .big svg{width:20px;height:20px;flex:none} .big small{display:block;font-weight:400;font-size:11.5px;color:var(--dim)}
+#treehead .big{padding:6px 14px;font-size:13px} #feedtree{border-color:var(--read);color:#fff}
+.rec{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:9px 12px;margin-bottom:8px}
+.rec h4{margin:0;font-size:13px;display:flex;gap:8px;align-items:baseline} .rec h4 small{color:var(--dim);font-weight:400;flex:1;text-align:right;font-size:11.5px}
+.rec p{margin:4px 0 7px;color:var(--dim);font-size:12px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.rec div{display:flex;gap:8px;align-items:center;font-size:12px} .rec div a{color:var(--read);text-decoration:none;cursor:pointer} .rec div span{color:var(--faint);flex:1}
+.rec button{cursor:pointer}
+#ctl{display:flex;gap:5px;flex-wrap:wrap} #ctl:empty{display:none}
+#ctl button{padding:3px 10px;font-size:12px;cursor:pointer} #ctl button:hover{border-color:var(--read);color:#fff}
+#ctl button:disabled{opacity:.4;cursor:default;pointer-events:none}
+#ctl button.stop{border-color:color-mix(in srgb,#f87171 55%,var(--line));color:#fca5a5}
+#reply{border-top:1px solid var(--line);background:#0a1020;padding:8px 14px 10px;display:flex;flex-direction:column;gap:6px}
+#target{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim);min-height:20px}
+#target b{color:var(--txt);font-weight:600}
+#target.bad #tlabel{color:var(--search)}
+#tpick{max-width:none;cursor:pointer;padding:2px 10px}
+#tsearch{background:#070c18;color:var(--txt);border:1px solid var(--line);border-radius:9px;padding:8px 11px;font:13px/1.4 inherit;outline:none;width:100%;box-sizing:border-box} #tsearch:focus{border-color:var(--read)}
+#tlist{display:flex;flex-direction:column;gap:4px;min-height:120px} .trow{display:flex;gap:10px;align-items:baseline;text-align:left;width:100%;max-width:none;padding:6px 11px;border-radius:9px;cursor:pointer;font-size:13px} .trow:hover,.trow.hi{border-color:var(--read)} .trow.hi{background:color-mix(in srgb,var(--read) 14%,var(--panel))}
+.trow b{flex:none;font-weight:600} .trow span{flex:1;color:var(--dim);font:11.5px var(--mono);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .trow em{font-style:normal;font-size:11px;color:var(--write);flex:none} .trow mark{background:none;color:var(--read);font-weight:700}
+#keys{display:flex;gap:5px;flex-wrap:wrap}
+#keys button{padding:2px 8px;font:11.5px var(--mono);color:var(--dim);cursor:pointer}
+#keys button:hover,#send:hover{border-color:var(--read);color:#fff}
+#line{display:flex;gap:8px;align-items:flex-end}
+#say{flex:1;resize:none;background:#070c18;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:13px/1.4 var(--mono);max-height:120px;outline:none}
+#say:focus{border-color:var(--read)}
+#send{cursor:pointer;padding:8px 14px;font-weight:600}
+#reply.off #say,#reply.off #send,#reply.off #keys button{opacity:.45}
+#reply .sent{color:var(--write)} #reply .err{color:var(--del,#f87171)}
+#askbar{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid var(--search);background:color-mix(in srgb,var(--search) 14%,#0a1020);font-size:13px;cursor:pointer}
+#askbar b{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#askpane{position:fixed;inset:44px 0 0 0;background:var(--bg);display:flex;flex-direction:column;z-index:20;border-top:1px solid var(--search)}
+#askpane[hidden],#askbar[hidden],#reply[hidden]{display:none}
+#askhead{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line);font-size:13px}
+#askhead b{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} #askmore{color:var(--dim);font-size:12px}
+#askframe{flex:1;border:0;width:100%;background:#fff} #askframe[hidden],#askform[hidden]{display:none}
+#askhead a{color:var(--read);font-size:12px;text-decoration:none} #askhead a:hover{text-decoration:underline}
+#askform{flex:1;overflow:auto;padding:14px 16px 20px;display:flex;flex-direction:column;gap:14px}
+.md{font-size:13px;line-height:1.5;color:var(--txt)} .md p{margin:0 0 8px} .md ul,.md ol{margin:0 0 8px;padding-left:20px} .md h3,.md h4{margin:10px 0 6px;font-size:13.5px}
+.md code{font:12px var(--mono);background:var(--panel2);padding:1px 5px;border-radius:5px} .md pre{font:12px/1.45 var(--mono);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;overflow:auto;margin:0 0 8px}
+.md a{color:var(--read)} .md table{border-collapse:collapse;margin:0 0 8px;font-size:12.5px} .md td,.md th{border:1px solid var(--line);padding:3px 8px;text-align:left} .md blockquote{margin:0 0 8px;padding:2px 10px;border-left:3px solid var(--line);color:var(--dim)}
+.q{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:11px 13px;display:flex;flex-direction:column;gap:8px}
+.q.info{background:none;border-style:dashed} .q.miss{border-color:var(--del,#f87171)}
+.q>label{font-weight:600;font-size:13.5px} .q>label small{font-weight:400;color:var(--faint);margin-left:6px}
+.q .help{color:var(--dim);font-size:12.5px} .q .help p:last-child{margin-bottom:0}
+.opt{display:flex;gap:10px;align-items:flex-start;text-align:left;width:100%;padding:8px 11px;border-radius:10px;cursor:pointer;font-size:13px;line-height:1.35}
+.opt i{flex:none;width:15px;height:15px;margin-top:1px;border:1.5px solid var(--dim);border-radius:50%;box-sizing:border-box} .opt.multi i{border-radius:4px}
+.opt.on{border-color:var(--read);background:color-mix(in srgb,var(--read) 13%,var(--panel))} .opt.on i{border-color:var(--read);background:var(--read);box-shadow:inset 0 0 0 3px var(--panel)}
+.opt span{flex:1} .opt small{display:block;color:var(--dim);font-size:12px;margin-top:2px} .opt em{font-style:normal;font-size:11px;color:var(--write);border:1px solid color-mix(in srgb,var(--write) 50%,var(--line));border-radius:20px;padding:0 7px;margin-left:8px}
+.q input[type=text],.q input[type=number],.q input[type=date],.q textarea,#askcomment{background:#070c18;color:var(--txt);border:1px solid var(--line);border-radius:9px;padding:7px 10px;font:13px/1.4 inherit;outline:none;width:100%;box-sizing:border-box;color-scheme:dark}
+.q input:focus,.q textarea:focus,#askcomment:focus{border-color:var(--read)} .q textarea,#askcomment{resize:vertical;min-height:62px}
+.yn{display:flex;gap:8px} .yn .opt{width:auto;min-width:86px}
+#askfoot{display:flex;gap:10px;align-items:center;flex-wrap:wrap} #askfoot .go{font-weight:600;padding:8px 16px;cursor:pointer;border-color:var(--read);color:#fff;background:color-mix(in srgb,var(--read) 22%,var(--panel))}
+#askfoot .alt{cursor:pointer;color:var(--dim)} #askerr{color:var(--del,#f87171);font-size:12.5px;flex-basis:100%} #askerr:empty{display:none}
+.opt,.mrow,#sheetfoot button,#askfoot button,#tip button,.cmd button,.madj button{max-width:none}
+#sheet{position:fixed;inset:0;z-index:30;background:rgba(3,6,14,.62);display:flex;align-items:flex-end;justify-content:center}
+#sheet[hidden],#tip[hidden]{display:none}
+#sheetcard{width:100%;max-width:640px;max-height:calc(100% - 50px);background:var(--panel);border:1px solid var(--line);border-bottom:0;border-radius:16px 16px 0 0;display:flex;flex-direction:column;box-shadow:0 -12px 40px rgba(0,0,0,.5)}
+#sheethead{display:flex;gap:10px;align-items:flex-start;padding:12px 14px 9px;border-bottom:1px solid var(--line)} #sheethead div{flex:1;min-width:0} #sheethead b{display:block;font-size:14px} #sheethead small{display:block;color:var(--dim);font-size:12px;margin-top:2px}
+#sheetx{cursor:pointer;flex:none} #sheetbody{overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:5px;font-size:13px}
+#sheetfoot{display:flex;gap:7px;flex-wrap:wrap;align-items:center;padding:10px 12px 13px;border-top:1px solid var(--line)} #sheetfoot:empty{display:none}
+#sheetfoot button{cursor:pointer;padding:6px 13px} #sheetfoot button.go{border-color:var(--read);color:#fff;background:color-mix(in srgb,var(--read) 22%,var(--panel));font-weight:600} #sheetfoot button.danger{border-color:color-mix(in srgb,#f87171 55%,var(--line));color:#fca5a5}
+#sheetfoot kbd{font:10.5px var(--mono);color:var(--faint);margin-left:7px} #sheetfoot .grow{flex:1}
+.mrow{display:flex;gap:10px;align-items:baseline;text-align:left;width:100%;padding:7px 11px;border-radius:9px;cursor:pointer;font-size:13px}
+.mrow:hover{border-color:var(--read)} .mrow.cur{border-color:var(--read);background:color-mix(in srgb,var(--read) 14%,var(--panel))}
+.mrow u{text-decoration:none;flex:none;width:22px;color:var(--faint);font:11.5px var(--mono)} .mrow b{flex:none;font-weight:600} .mrow span{flex:1;color:var(--dim);font-size:12px;min-width:0} .mrow em{font-style:normal;font-size:11px;color:var(--write);flex:none}
+.madj{display:flex;gap:8px;align-items:center;padding:5px 2px;color:var(--dim);font-size:12.5px} .madj button{cursor:pointer;padding:2px 9px} .madj span{flex:1}
+.mnote{color:var(--dim);font-size:12.5px;padding:3px 2px;line-height:1.45} .mnote b{color:var(--txt)}
+#sheetbody pre{font:11.5px/1.4 var(--mono);background:#070c18;border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin:0;overflow:auto;white-space:pre;color:var(--txt)}
+.cmd{display:flex;gap:8px;align-items:center;background:#070c18;border:1px solid var(--line);border-radius:9px;padding:6px 6px 6px 10px;font:12px var(--mono);margin:3px 0 7px} .cmd code{flex:1;overflow:auto;white-space:nowrap} .cmd button{cursor:pointer;flex:none;padding:2px 9px;font-size:11.5px}
+#sheetbody h5{margin:8px 0 2px;font-size:13px} #sheetbody h5 small{font-weight:400;color:var(--write);margin-left:6px}
+#tip{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--txt);background:color-mix(in srgb,var(--read) 10%,#0a1020);border:1px solid color-mix(in srgb,var(--read) 35%,var(--line));border-radius:10px;padding:7px 10px}
+#tip span{flex:1;min-width:200px} #tip button{cursor:pointer;padding:3px 10px;font-size:12px} #tlabel a{color:var(--read);cursor:pointer;margin-left:6px}
+.ro-tag{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:600;color:var(--read);border:1px solid color-mix(in srgb,var(--read) 45%,var(--line));background:color-mix(in srgb,var(--read) 12%,var(--panel));flex:none}
+/* Always-on phone / spare screen kiosk mode (?kiosk=1) and narrow mobile screens */
+body.kiosk #reply,body.kiosk #tip,body.kiosk #histbtn,body.kiosk #mach{display:none!important}
+body.kiosk #feed{height:112px}
+body.kiosk header{padding:8px 12px}
+body.kiosk main{padding:10px 12px 6px}
+@media (max-width:640px){
+  header{flex-wrap:wrap;gap:6px 8px;padding:8px 10px}
+  #status{flex:1 1 calc(100% - 24px);font-size:13.5px}
+  header select,header button{font-size:11.5px;padding:4px 7px;max-width:46%}
+  main{padding:8px 10px 4px;gap:7px}
+  #title{font-size:15px}
+  #stage{padding:11px;border-radius:12px}
+  .chip{padding:4px 8px;font-size:11px;max-width:170px}
+  #cmd,.cmdline{font-size:11px;padding:6px 8px}
+  #feed{height:105px}
+  .wire{grid-template-columns:1fr;gap:6px}
+  .node{max-width:none;text-align:center}
+  .lane{grid-template-columns:1fr;gap:6px}
+  .funnel{grid-template-columns:1fr;gap:8px}
+  .gate{height:38px;clip-path:none;border-radius:8px}
+  .bar{grid-template-columns:minmax(72px,38%) 1fr 48px;gap:6px}
+  #reply{padding:6px 10px 8px}
+  #keys{overflow-x:auto;flex-wrap:nowrap;padding-bottom:2px}
+}
+</style>
+</head>
+<body data-state="idle">
+<header>
+  <span id="light"></span>
+  <div id="status">Waiting for an agent…</div>
+  <select id="mach" title="Which machine to watch" hidden></select>
+  <select id="proj" title="Only show agents working in this project"><option value="">All projects</option></select>
+  <select id="pick" title="Which session to watch"><option value="">Follow the active one</option></select>
+  <button id="histbtn" title="Replay and export past sessions">History</button>
+</header>
+<div id="task" hidden></div>
+<main>
+  <div id="pipe"></div>
+  <div id="title"></div>
+  <div id="stage"></div>
+  <div id="cmd" hidden></div>
+  <div id="procs"></div>
+</main>
+<div id="feedbar" title="Drag to resize. Scroll the list to look back; click a step to see it again."><b>Steps</b><span id="feedn"></span><button id="feedlatest" hidden>Latest ↓</button><button id="feedtree" title="Everything this session did, as one picture you can click through">Tree</button><button id="feedsize">Taller</button></div>
+<div id="feed"></div>
+<div id="askbar" hidden></div>
+<div id="transport" hidden>
+  <div id="tinfo"></div>
+  <div id="tline"><button id="tplay" title="Play / pause (Space)">Pause</button><button id="tprev" title="Previous action">◀</button><button id="tnext" title="Next action">▶</button><input id="tseek" type="range" min="0" max="1" value="0"><select id="tspeed" title="Speed"><option value="1">1×</option><option value="2" selected>2×</option><option value="5">5×</option><option value="20">20×</option></select></div>
+  <div id="tacts"><a id="ttree">Tree</a><a id="texall" target="_blank">Export report</a><a id="texmd" target="_blank">Open report</a><a id="tdlmd">Download report (.md)</a><a id="tdljson">Download data (.json)</a><span style="flex:1"></span><button id="tlive">Back to live</button></div>
+</div>
+<div id="hist" hidden><div id="histhead"><b>History</b><span id="histnote"></span><button id="histclose">Close</button></div><div id="histlist"></div></div>
+<div id="treepane" hidden><div id="treehead"><b id="treetitle">Tree</b><select id="treescope" title="How much to draw"><option value="last">This request</option><option value="all">Whole session</option></select><a id="treeopen" target="_blank" title="The same tree on a page of its own">Open as a page</a><a id="treeexport" class="big" title="One file with the tree, the details and every action in order">Export report</a><button id="treeclose">Close</button></div><div id="treeview"></div></div>
+<footer id="reply" hidden>
+  <div id="target"><span id="tlabel"></span><button id="tpick" hidden title="Search the terminals that can be typed into"></button></div>
+  <div id="tip" hidden><span>Reply, steer and pick models from this window, and keep the agent alive when its terminal closes: run it inside tmux.</span><button data-tip="how">Show me how</button><button data-tip="no">No thanks</button></div>
+  <div id="ctl"></div>
+  <div id="keys"></div>
+  <div id="line"><textarea id="say" rows="1" placeholder="Type to the agent…  (Enter sends, Shift+Enter for a new line)" spellcheck="false"></textarea><button id="send">Send</button></div>
+</footer>
+<div id="askpane" hidden><div id="askhead"><b id="asktitle"></b><span id="askmore"></span><a id="askopen" target="_blank" title="Open the question on its own page">Full page</a><button id="askclose" title="Hide (the question stays open)">Hide</button></div><iframe id="askframe" title="Question from the agent"></iframe><div id="askform" hidden></div></div>
+<div id="sheet" hidden><div id="sheetcard" role="dialog" aria-modal="true"><div id="sheethead"><div><b id="sheettitle"></b><small id="sheetsub"></small></div><button id="sheetx" title="Close">✕</button></div><div id="sheetbody"></div><div id="sheetfoot"></div></div></div>
+<script>
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const clip = (s, n) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n) + '…' : s; };
+const base = (p) => String(p || '').replace(/\/+$/, '').split('/').pop() || String(p || '');
+const dirOf = (p) => { const s = String(p || ''); const i = s.lastIndexOf('/'); return i > 0 ? s.slice(0, i) : ''; };
+const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
+
+// ── what each kind of step looks like ──────────────────────────────────────────────────────────
+const COLOR = { cd: 'nav', list: 'nav', find: 'nav', read: 'read', count: 'read', search: 'search', filter: 'search', slice: 'read', transform: 'read', edit: 'write', write: 'write', mkdir: 'write', copy: 'write', move: 'write', perm: 'write', delete: 'del', git: 'git', net: 'net', web: 'net', think: 'think', agent: 'think', skill: 'think', ask: 'search', plan: 'write', wait: 'nav' };
+const colorOf = (op) => `var(--${COLOR[op] || 'run'})`;
+const P = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ICON = {
+  folder: P('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
+  file: P('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>'),
+  search: P('<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>'),
+  term: P('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/>'),
+  git: P('<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="9" r="2.5"/><path d="M6 8.5v7M18 11.5c0 4-6 2-9.5 5"/>'),
+  globe: P('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>'),
+  pen: P('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/>'),
+  trash: P('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>'),
+  hash: P('<path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16"/>'),
+  filter: P('<path d="M3 5h18l-7 8v6l-4-2v-4z"/>'),
+  clock: P('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  brain: P('<path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 0V7a3 3 0 0 0-3-3zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 0"/>'),
+  chat: P('<path d="M4 5h16v11H9l-5 4z"/>'),
+  user: P('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>'),
+  check: P('<path d="m4 12 5 5L20 6"/>'),
+  plug: P('<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>'),
+  move: P('<path d="M4 12h15M14 6l6 6-6 6"/>'),
+  list: P('<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'),
+  mail: P('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 7 9-7"/>'),
+  cal: P('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'),
+  tree: P('<rect x="3" y="9" width="6" height="6" rx="1.5"/><rect x="15" y="3" width="6" height="5" rx="1.5"/><rect x="15" y="16" width="6" height="5" rx="1.5"/><path d="M9 12h3M12 5.5h3M12 18.5h3M12 5.5v13"/>'),
+  down: P('<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>'),
+};
+const OPICON = { cd: 'folder', list: 'list', find: 'search', read: 'file', count: 'hash', search: 'search', filter: 'filter', slice: 'filter', transform: 'filter', edit: 'pen', write: 'pen', mkdir: 'folder', copy: 'move', move: 'move', perm: 'pen', delete: 'trash', git: 'git', net: 'globe', web: 'globe', wait: 'clock', plan: 'check', ask: 'chat', agent: 'user', skill: 'file', tool: 'plug' };
+const iconOf = (op) => ICON[OPICON[op] || 'term'];
+// A connector with a picture of its own: anything done through Gmail is an envelope in Gmail's red, a calendar a calendar.
+const connectorOf = (s) => { if (s?.op !== 'tool') return null; const n = String(s.server || s.prog || '').toLowerCase(); return /gmail|\bmail\b|outlook/.test(n) ? { icon: ICON.mail, color: '#ea4335', name: 'Gmail' } : /calendar/.test(n) ? { icon: ICON.cal, color: '#4a8cff', name: 'Calendar' } : null; };
+const stepIcon = (s) => connectorOf(s)?.icon || iconOf(s.op);
+const stepColor = (s) => connectorOf(s)?.color || colorOf(s.op);
+const VERB = { cd: 'go to', list: 'list', find: 'find', read: 'read', count: 'count', search: 'search', filter: 'filter', slice: 'cut', transform: 'reshape', edit: 'edit', write: 'write', mkdir: 'new folder', copy: 'copy', move: 'move', delete: 'delete', git: 'git', net: 'network', web: 'web search', wait: 'wait', test: 'test', build: 'build', install: 'install', deploy: 'deploy', run: 'run', system: 'system', print: 'print', plan: 'plan', ask: 'ask', agent: 'delegate', skill: 'skill', tool: 'tool', shell: 'shell', setenv: 'set', loop: 'loop', perm: 'permissions' };
+const SLOW = new Set(['run', 'test', 'build', 'install', 'deploy', 'net', 'web', 'wait', 'git', 'agent', 'ask', 'tool', 'system']);
+const DUR = { cd: 1700, read: 2300, count: 2400, search: 2900, list: 2000, find: 2400, edit: 2800, write: 2500, delete: 2000, move: 2000, copy: 2000, mkdir: 1500, git: 2400, net: 2400, web: 2200, filter: 1900, slice: 1900, transform: 1800, wait: 1600, plan: 2400, ask: 3000, print: 1300, shell: 1100, setenv: 1100, loop: 1300 };
+
+const ext = (n) => { const m = /\.([a-z0-9]{1,5})$/i.exec(n || ''); return m ? m[1] : ''; };
+const fileCard = (f, o = {}) => `<div class="fc ${f.dir ? 'dir' : ''} ${o.cls || ''}" style="${o.style || ''}"><span class="ic">${f.dir ? '' : esc(ext(f.path || f.given).slice(0, 4))}</span><div><b>${esc(base(f.show || f.given || f.path))}</b><small>${esc(o.sub ?? (f.exists === false ? 'not there' : [dirOf(f.show || f.given), f.dir ? (f.total !== undefined ? plural(f.total, 'item') : 'folder') : f.lines !== undefined ? plural(f.lines, 'line') : f.binary ? 'binary' : ''].filter(Boolean).join(' · ')))}</small></div>${o.right || ''}</div>`;
+const codeLines = (arr, from = 1, cls = '', i0 = 0) => arr.map((l, i) => `<div class="ln ${cls}" style="--i:${i0 + i}"><u>${cls === 'del' ? '−' : cls === 'add' ? '+' : from + i}</u><span>${esc(l) || ' '}</span></div>`).join('');
+const outBox = (s, n = 8) => (s.tail?.length ? `<div class="out">${s.tail.slice(-n).map((l, i) => `<div style="--i:${i}">${esc(l) || ' '}</div>`).join('')}</div>` : '');
+const bars = (n, seed = 7) => Array.from({ length: n }, (_, i) => 35 + ((i * 37 + seed * 13) % 60));
+
+const SCENES = {
+  cd(s) {
+    const to = String(s.show || s.dir).split('/').filter(Boolean); const from = String(s.from || '').replace(/^\/Users\/[^/]+/, '~').split('/').filter(Boolean);
+    const lead = String(s.show || s.dir).startsWith('~') ? '' : '/';
+    let common = 0; while (common < to.length && to[common] === from[common]) common++;
+    const shown = to.slice(-5); const off = to.length - shown.length;
+    return `<div class="crumbs">${off ? '<s>… /</s>' : `<s>${lead}</s>`}${shown.map((seg, i) => `<span class="crumb enter ${off + i >= common ? 'new' : ''} ${i === shown.length - 1 ? 'here' : ''}" style="--i:${i}">${esc(seg)}</span>`).join('<s>/</s>')}</div>
+      <div class="note">${s.exists === false ? '<span class="badge fail">this folder does not exist</span>' : `Now standing in <b>${esc(base(s.dir))}</b>: ${plural(s.total || 0, 'item')} here.`}</div>
+      <div class="tiles">${(s.entries || []).map((e, i) => `<div class="tile enter ${e.dir ? 'd' : ''}" style="--i:${i + 4}">${esc(e.name)}</div>`).join('')}</div>`;
+  },
+  read(s) {
+    const f = (s.files || [])[0] || {};
+    const more = (s.files || []).slice(1);
+    const n = (f.preview || []).length;
+    const sl = s.slice;
+    const part = f.total !== undefined && (f.from > 1 || f.to < f.total);
+    const rest = f.total !== undefined ? f.total - (f.from - 1) - n : 0;
+    return `${fileCard(f, { right: f.total !== undefined ? `<span class="badge">${part ? `lines ${f.from}–${f.to} of ${f.total.toLocaleString()}` : plural(f.total, 'line')}</span>` : '' })}
+      ${n ? `<div class="code"><div class="beam enter" style="--d:${0.3 + n * 0.09}s"></div>${codeLines(f.preview, f.from || 1)}${rest > 0 ? `<div class="cut">${sl && f.to < f.total && (f.from - 1 + n) >= f.to ? `✂ stops here: ${(f.total - f.to).toLocaleString()} more lines not read` : `… ${rest.toLocaleString()} more lines`}</div>` : ''}</div>` : `<div class="note">${f.exists === false ? '<span class="badge fail">file not found</span>' : f.dir ? 'This is a folder.' : f.binary ? 'Binary file: nothing to show as text.' : s.fromPipe ? 'Reads each file named by the step before.' : ''}</div>`}
+      ${more.length ? `<div class="row">${more.slice(0, 4).map((x) => fileCard(x)).join('')}${more.length > 4 ? `<span class="note">+${more.length - 4} more</span>` : ''}</div>` : ''}`;
+  },
+  count(s) {
+    const fs = s.files || [];
+    const val = fs.map((f, i) => s.counts?.[i] ?? f.count ?? null);
+    const max = Math.max(1, ...val.map((v) => v || 0));
+    const total = s.totalCount ?? (val.every((v) => v !== null) && fs.length ? val.reduce((a, b) => a + b, 0) : null);
+    if (!fs.length) return `<div class="row"><div class="ring" style="--p:100"><span data-count="${total ?? ''}">${total ?? '…'}</span></div><div class="note">Counting the <b>${esc(s.unit)}</b> that came through the pipe.</div></div>`;
+    return `<div class="note">Counting <b>${esc(s.unit)}</b> in ${plural(fs.length, 'file')}</div><div class="bars">${fs.slice(0, 11).map((f, i) => `<div class="bar enter" style="--i:${i}"><span title="${esc(f.path)}">${esc(f.show || f.given)}</span><i class="enter" style="--i:${i};--w:${val[i] ? Math.max(2, val[i] / max * 100) : 2}"></i><em ${val[i] !== null ? `data-count="${val[i]}"` : ''}>${val[i] === null ? (f.exists === false ? 'missing' : '?') : 0}</em></div>`).join('')}
+      ${fs.length > 11 ? `<div class="note">+${fs.length - 11} more files</div>` : ''}${total !== null && fs.length > 1 ? `<div class="bar tot" style="--i:${Math.min(fs.length, 11)}"><span>total</span><b></b><em data-count="${total}">0</em></div>` : ''}</div>`;
+  },
+  search(s) {
+    const st = s.stack || [];
+    const done = s.hits !== undefined;
+    const hitNames = (s.hits || []).map((h) => h.name.replace(/^\.\//, ''));
+    const isHit = (c) => hitNames.some((h) => c.path.endsWith('/' + h) || c.path === h || c.show === h);
+    // The deck holds 30 cards. Once the result is in, matched files get cards in proportion to how
+    // many of all the files matched (at least 3 when there are that many), spread through the deck.
+    let shown = st.slice(0, 30);
+    if (done && st.length) {
+      const inStack = new Set(st.filter(isHit).map((c) => c.show));
+      const hitCards = [...st.filter(isHit), ...(s.hits || []).filter((h) => ![...inStack].some((n) => n.endsWith(h.name.replace(/^\.\//, '')))).map((h) => ({ path: h.name, show: h.name, hit: true }))].slice(0, Math.max(Math.min(3, s.hitFiles || 0), Math.min(14, Math.round(30 * (s.hitFiles || 0) / Math.max(1, s.total || st.length))))).map((c) => ({ ...c, hit: true }));
+      const miss = st.filter((c) => !isHit(c)).slice(0, 30 - hitCards.length);
+      shown = miss.slice();
+      hitCards.forEach((c, i) => shown.splice(Math.min(shown.length, Math.round((i + 0.5) * (miss.length + hitCards.length) / hitCards.length)), 0, c));
+    }
+    const where = (s.files || []).map((f) => f.show || f.given).join(', ');
+    return `<div class="lens">${ICON.search}<q>${esc(clip(s.pattern, 60))}</q>${s.ignoreCase ? '<span class="badge">any case</span>' : ''}${s.include ? `<span class="badge">only ${esc(s.include)}</span>` : ''}</div>
+      <div class="note">${s.fromPipe ? 'Looking inside each file the step before passed along' : `Looking through <b>${s.total !== undefined ? plural(s.total, 'file') : 'files'}</b>${s.truncated ? ' (and more)' : ''} in <b>${esc(clip(where, 60))}</b>`}</div>
+      ${shown.length ? `<div class="deck" data-deck="${shown.length}" style="--n:${Math.max(1, shown.length - 1)}">${shown.map((c, i) => `<div class="card enter ${done ? (c.hit || isHit(c) ? 'hit' : 'miss') : ''}" style="--i:${i}" data-name="${esc(c.show)}"></div>`).join('')}</div><div class="tick">${done ? '' : '<span class="spin"></span> opening files…'}</div>` : ''}
+      ${done ? `<div class="row"><span class="badge" style="--b:${s.hitFiles ? 'var(--write)' : 'var(--dim)'}">${s.hitFiles ? `${plural(s.hitFiles, 'file')} matched${s.hitLines > s.hitFiles ? ` · ${plural(s.hitLines, 'line')}` : ''}` : 'no match'}</span></div><div class="hits">${(s.hits || []).slice(0, 7).map((h, i) => `<div class="hit" style="--i:${i}"><b>${esc(h.name)}</b>${h.n > 1 ? `<i>${h.n}</i>` : ''}<span>${esc(h.sample)}</span></div>`).join('')}${(s.hits || []).length > 7 ? `<div class="note">+${s.hitFiles - 7} more files</div>` : ''}</div>` : ''}`;
+  },
+  list(s) {
+    const f = (s.files || [])[0] || {};
+    const ents = f.entries || [];
+    return `${fileCard(f, { sub: f.dir ? `${f.show || ''} · ${plural(f.total || 0, 'item')}` : undefined })}
+      <div class="tiles">${ents.slice(0, 40).map((e, i) => `<div class="tile enter ${e.dir ? 'd' : ''}" style="--i:${i}">${esc(e.name)}</div>`).join('')}</div>
+      ${f.total > 40 ? `<div class="note">+${f.total - 40} more</div>` : ''}${(s.files || []).length > 1 ? `<div class="row">${s.files.slice(1, 5).map((x) => fileCard(x)).join('')}</div>` : ''}`;
+  },
+  find(s) {
+    const d = (s.dirs || [])[0] || {};
+    const found = s.found ?? d.sample ?? []; const count = s.foundCount ?? d.total;
+    return `<div class="row"><div class="radar"></div><div style="flex:1;min-width:0"><div class="lens"><q>${esc(clip(s.pattern || 'everything', 50))}</q></div><div class="note">Walking <b>${esc(d.show || d.given || '.')}</b>${d.dirsWalked ? `: ${plural(d.dirsWalked, 'folder')}${d.truncated ? '+' : ''}` : ''}</div>${count !== undefined ? `<span class="badge" style="--b:var(--write)"><span data-count="${count}">0</span>&nbsp;found${d.truncated && s.foundCount === undefined ? '+' : ''}</span>` : '<span class="spin"></span>'}</div></div>
+      <div class="hits">${found.slice(0, 9).map((p, i) => `<div class="hit" style="--i:${i + 3}"><b>${esc(base(p))}</b><span>${esc(dirOf(p))}</span></div>`).join('')}</div>`;
+  },
+  edit(s) {
+    const f = (s.files || [])[0] || { given: 'file' };
+    const del = s.del || []; const add = s.add || [];
+    return `${fileCard(f, { right: `<span class="badge">${s.script ? 'rewritten in place' : `−${del.length} +${add.length}`}</span>` })}
+      <div class="code">${codeLines(del, 1, 'del')}${codeLines(add, 1, 'add', del.length + 2)}${s.script ? `<div class="ln add" style="--i:1"><u>~</u><span>${esc(s.script)}</span></div>` : ''}</div>`;
+  },
+  write(s) {
+    const f = (s.files || [])[0] || { given: 'file' };
+    return `${fileCard(f, { cls: 'land', sub: f.exists === false ? `${dirOf(f.show || f.given)} · new file`.replace(/^ · /, '') : undefined, right: `<span class="badge">${f.exists === false || s.lineCount ? 'new content' : 'written'}${s.lineCount ? ` · ${plural(s.lineCount, 'line')}` : ''}</span>` })}
+      ${(s.preview || []).length ? `<div class="code">${codeLines(s.preview, 1, 'add')}${s.lineCount > s.preview.length ? `<div class="cut">… ${s.lineCount - s.preview.length} more lines</div>` : ''}</div>` : s.text ? `<div class="code">${codeLines([s.text], 1, 'add')}</div>` : ''}`;
+  },
+  delete(s) {
+    return `<div class="note">Deleting ${plural((s.files || []).length, 'item')}${s.recursive ? ' and everything inside' : ''}</div><div class="row">${(s.files || []).slice(0, 6).map((f, i) => fileCard(f, { cls: 'gone enter', style: `--i:${i};flex:1 1 180px`, sub: f.exists === false ? 'already gone' : undefined })).join('')}<span style="color:var(--del);width:34px">${ICON.trash}</span></div>`;
+  },
+  move(s) { return SCENES.copy(s); },
+  copy(s) {
+    const mv = s.op === 'move';
+    return `<div class="note">${mv ? 'Moving' : s.link ? 'Linking' : 'Copying'} ${plural((s.files || []).length, 'item')}</div><div class="lane"><div class="stack">${(s.files || []).slice(0, 4).map((f, i) => fileCard(f, { cls: mv ? 'fly enter' : '', style: `--i:${i}` })).join('')}</div><div class="arrow enter"></div><div>${s.to ? fileCard(s.to, { cls: 'land enter', sub: s.to.dir || /\/$/.test(s.to.given) ? 'into this folder' : 'new name' }) : ''}</div></div>`;
+  },
+  mkdir(s) { return `<div class="note">Creating ${plural((s.files || []).length, 'folder')}</div><div class="row">${(s.files || []).slice(0, 6).map((f) => fileCard({ ...f, dir: true }, { cls: 'land enter', sub: dirOf(f.show || f.given) || 'new folder' })).join('')}</div>`; },
+  perm(s) { return `<div class="row"><span class="badge">${esc(s.prog)} ${esc(s.mode)}</span></div><div class="row">${(s.files || []).slice(0, 6).map((f) => fileCard(f)).join('')}</div>`; },
+  git(s) {
+    const sub = s.sub; const commit = sub === 'commit' || sub === 'merge' || sub === 'cherry-pick'; const up = sub === 'push'; const down = sub === 'pull' || sub === 'fetch' || sub === 'clone';
+    const what = { status: 'Checking what changed', diff: 'Comparing changes line by line', log: 'Reading the history', add: 'Staging files for the next commit', commit: 'Recording a commit', push: 'Sending commits to the remote', pull: 'Bringing commits from the remote', fetch: 'Fetching from the remote', checkout: 'Switching branch', switch: 'Switching branch', worktree: 'Managing a second working copy', merge: 'Merging a branch', stash: 'Setting work aside', show: 'Looking at one commit', branch: 'Looking at branches', 'rev-parse': 'Asking git where we are' }[sub] || `git ${sub}`;
+    return `<div class="row"><span class="badge">${ICON.git ? '' : ''}git ${esc(sub)}</span>${s.branch ? `<span class="badge" style="--b:var(--nav)">branch ${esc(s.branch)}</span>` : ''}<span class="note">${esc(what)}</span></div>
+      <div class="graph">${[0, 1, 2, 3].map((i) => `<span class="dot" style="--i:${i}"></span>`).join('')}${commit ? '<span class="dot new enter" style="--i:4"></span>' : ''}${up || down ? `<span class="pkt ${down ? 'down' : ''}"></span><span class="cloud">remote ${esc(s.args?.[0] || 'origin')}</span>` : ''}</div>
+      ${s.message ? `<div class="bubble ai" style="font:13px var(--mono)">“${esc(s.message)}”</div>` : ''}
+      ${(s.files || []).length ? `<div class="tiles">${s.files.slice(0, 12).map((f, i) => `<div class="tile enter" style="--i:${i}">${esc(f.show || f.given)}</div>`).join('')}</div>` : ''}${outBox(s, 6)}`;
+  },
+  net(s) {
+    return `<div class="wire"><div class="node">this machine</div><div class="cable">${[0, 1, 2].map((i) => `<i style="--i:${i}"></i>`).join('')}${s.done ? '<i class="back" style="--i:1"></i>' : ''}</div><div class="node far">${esc(s.host || '?')}</div></div>
+      <div class="row">${s.method ? `<span class="badge">${esc(s.method)}</span>` : ''}<span class="badge">${esc(s.prog)}</span>${s.sub ? `<span class="badge">${esc(s.sub)}</span>` : ''}${s.done ? '' : '<span class="note"><span class="spin"></span> waiting for the answer</span>'}</div>
+      ${s.url ? `<div class="note" style="font-family:var(--mono);word-break:break-all">${esc(clip(s.url, 160))}</div>` : ''}${s.remote ? `<div class="term"><header>runs on ${esc(s.host)}</header><div class="body"><div class="typed enter">${esc(clip(s.remote, 300))}</div></div></div>` : ''}${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}${outBox(s, 6)}`;
+  },
+  web(s) { return `<div class="row"><span style="width:44px;color:var(--net);animation:rot 6s linear infinite">${ICON.globe}</span><div class="term" style="flex:1"><div class="body"><div class="typed enter" style="--c:var(--net)">${esc(s.query)}</div></div></div></div><div class="note">${s.done ? 'Results are back.' : '<span class="spin"></span> searching the web'}</div>`; },
+  wait(s, _m, t) { const p = s.done ? 100 : 0; return `<div class="row" style="margin:auto"><div class="ring" style="--p:${p}" data-ring="${s.seconds || 0}" data-t0="${t.at}"><span>${s.seconds}s</span></div><div class="note">Waiting <b>${esc(String(s.seconds))} seconds</b> on purpose.</div></div>`; },
+  slice(s, idx, t) {
+    const n = 12; const keep = s.side === 'range' ? Math.min(n, (s.to ?? n) - (s.from || 1) + 1) : Math.min(n, s.count || 10); const w = bars(n, idx);
+    const lastWithTail = s.tail?.length;
+    const kept = (i) => (s.side === 'tail' ? i >= n - keep : s.side === 'range' ? i >= Math.min(n - keep, (s.from || 1) - 1) && i < Math.min(n - keep, (s.from || 1) - 1) + keep : i < keep);
+    return `<div class="note">${esc(s.label)}: everything else is thrown away.</div><div class="funnel"><div class="stack in">${w.map((x, i) => `<i class="enter ${kept(i) ? '' : 'drop'}" style="--i:${i};--w:${x}"></i>`).join('')}</div><div class="gate">${s.side === 'tail' ? 'last' : s.side === 'range' ? `${s.from}–${s.to ?? 'end'}` : 'first'}<br>${s.side === 'range' ? 'lines' : `${s.count} lines`}</div><div>${lastWithTail ? outBox(s, 9) : `<div class="stack outp">${w.filter((_, i) => kept(i)).map((x, i) => `<i style="--i:${i};--w:${x}"></i>`).join('')}</div>`}</div></div>${void t || ''}`;
+  },
+  filter(s, idx) {
+    const n = 12; const w = bars(n, idx); const kept = (i) => ((i * 7 + idx) % 3 === 0) !== !!s.invert;
+    return `<div class="lens">${ICON.filter}<q>${esc(clip(s.pattern, 50))}</q></div><div class="note">${esc(s.label)}</div><div class="funnel"><div class="stack in">${w.map((x, i) => `<i class="enter ${kept(i) ? '' : 'drop'}" style="--i:${i};--w:${x}"></i>`).join('')}</div><div class="gate">${s.invert ? 'without' : 'only with'}<br>the pattern</div><div>${s.tail?.length ? outBox(s, 9) : `<div class="stack outp">${w.filter((_, i) => kept(i)).map((x, i) => `<i style="--i:${i};--w:${x}"></i>`).join('')}</div>`}</div></div>`;
+  },
+  transform(s, idx) {
+    const n = 10; const w = bars(n, idx); const o = s.how === 'sort' ? [...w].sort((a, b) => a - b) : s.how === 'uniq' ? w.filter((_, i) => i % 2 === 0) : w;
+    return `<div class="note">${esc(s.label)}${s.script && s.how !== 'sort' && !s.label.includes(s.script.slice(0, 20)) ? `: <b style="font-family:var(--mono)">${esc(clip(s.script, 70))}</b>` : ''}</div><div class="funnel"><div class="stack in">${w.map((x, i) => `<i class="enter" style="--i:${i};--w:${x}"></i>`).join('')}</div><div class="gate">${esc(s.how || s.prog)}</div><div>${s.tail?.length ? outBox(s, 9) : `<div class="stack outp">${o.map((x, i) => `<i style="--i:${i};--w:${x}"></i>`).join('')}</div>`}</div></div>${(s.writes || []).length ? `<div class="row">${s.writes.map((f) => fileCard(f, { sub: 'also saved here' })).join('')}</div>` : ''}`;
+  },
+  plan(s) { return `<div class="note">The plan</div>${(s.todos || []).map((t, i) => `<div class="todo ${esc(t.status)}" style="--i:${i}"><i>${t.status === 'completed' ? '✓' : ''}</i><span>${esc(t.text)}</span></div>`).join('')}`; },
+  ask(s) { return (s.questions || []).map((q) => `<div class="who">The agent is asking you</div><div class="bubble ai md" style="border-color:var(--search)">${md(q.text, { plain: true })}</div><div class="row">${(q.options || []).map((o) => `<span class="badge" style="--b:var(--search)">${esc(o)}</span>`).join('')}</div>`).join(''); },
+  agent(s) { return `<div class="wire"><div class="node">this agent</div><div class="cable">${[0, 1, 2].map((i) => `<i style="--i:${i}"></i>`).join('')}</div><div class="node far">${esc(s.who)}</div></div><div class="bubble ai md">${md(s.text, { plain: true })}</div>`; },
+  skill(s) { return `<div class="row">${fileCard({ given: `${s.skill}.skill` }, { sub: 'loading instructions for this kind of task', cls: 'land' })}</div>`; },
+  tool(s) { return `<div class="row"><span style="width:34px;color:var(--c)">${connectorOf(s)?.icon || ICON.plug}</span><div><b>${esc((s.action || s.prog).replace(/_/g, ' '))}</b><div class="note">${s.server ? `through the ${esc(s.server.replace(/_/g, ' '))} connector` : 'a tool of the agent'}</div></div>${s.done ? '' : '<span class="spin"></span>'}</div><table class="kv">${(s.args || []).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>${outBox(s, 6)}`; },
+  run(s, _i, t) {
+    const kind = { test: 'Running the tests', build: 'Building', install: 'Installing packages', deploy: 'Deploying', system: 'Asking the system', print: 'Printing a line', shell: 'Shell housekeeping', setenv: 'Remembering a value', loop: 'Repeating for each item' }[s.op] || 'Running a program';
+    const tests = s.pass !== undefined ? `<span class="badge" style="--b:var(--write)">✓ ${s.pass} passed</span>${s.fail ? `<span class="badge fail">✗ ${s.fail} failed</span>` : ''}` : '';
+    const body = s.op === 'loop' && s.items?.length ? `<div class="tiles">${s.items.slice(0, 16).map((x, i) => `<div class="tile enter" style="--i:${i}">${esc(x)}</div>`).join('')}</div>` : '';
+    return `<div class="row"><span class="badge">${esc(kind)}</span>${(s.wrappers || []).map((w) => `<span class="badge" style="--b:var(--dim)">${esc(w)}</span>`).join('')}${tests}${s.done ? (s.failed ? '<span class="badge fail">failed</span>' : '') : `<span class="note"><span class="spin"></span> <span data-elapsed="${t.at}">running</span></span>`}</div>
+      <div class="term"><header>${esc(s.prog || 'sh')}</header><div class="body"><div class="typed enter">${esc(clip(s.raw || s.label, 420))}</div></div></div>
+      ${s.script?.exists ? fileCard(s.script, { sub: `the script it runs · ${s.script.lines ?? '?'} lines` }) : ''}${s.stdin ? `<div class="note">with ${plural(s.stdin.lines, 'line')} of inline script:</div><div class="code">${codeLines(s.stdin.preview.slice(0, 7))}</div>` : s.inline ? `<div class="code">${codeLines(s.inline.split('\n').slice(0, 6))}</div>` : ''}${body}
+      ${(s.writes || []).length ? `<div class="row">${s.writes.map((f) => fileCard(f, { sub: f.append ? 'output is added to this file' : 'output is saved to this file', cls: 'land' })).join('')}</div>` : ''}${outBox(s, 8)}`;
+  },
+};
+for (const k of ['test', 'build', 'install', 'deploy', 'system', 'print', 'shell', 'setenv', 'loop']) SCENES[k] = SCENES.run;
+
+// ── state ─────────────────────────────────────────────────────────────────────────────────────
+const S = { sessions: new Map(), tools: new Map(), queue: [], cur: null, watch: null, pinned: '', procs: new Map(), home: '', lastLive: 0, thinkSince: 0, lastSay: '', project: '' };
+// ── project filter: only agents working in one project's folder are shown ──────────────────────
+// A project is a folder name (e.g. "myapp"); a session belongs to it when its folder is that
+// project or inside it, worktrees included (<project>/features/<name>, <project>/.worktrees/<name>).
+// Chosen in the window (kept per browser) or given in the address: ?project=<name>.
+const PROJ_KEY = 'agentpeek.project';
+const projectOf = (cwd) => {
+  const c = String(cwd || '').replace(/\/(features|worktrees|\.worktrees)\/[^/]+(\/.*)?$/, '');
+  // Under a folder of projects (~/projects/<name>/…, ~/src/<name>/…) the project is the folder below it.
+  const m = /\/(?:projects|src|code|repos|dev|work|git)\/([^/]+)/.exec(c);
+  return m ? m[1] : base(c);
+};
+const inProject = (s) => !S.project || (!!s?.cwd && (projectOf(s.cwd) === S.project || String(s.cwd).split('/').includes(S.project)));
+S.project = (() => { const q = new URLSearchParams(location.search).get('project'); if (q !== null) return q.trim(); try { return localStorage.getItem(PROJ_KEY) || ''; } catch { return ''; } })();
+const stage = $('#stage'); const pipe = $('#pipe'); const title = $('#title'); const cmd = $('#cmd'); const feed = $('#feed'); const statusEl = $('#status');
+const MARK = { claude: '#d97757', codex: '#10a37f', gemini: '#4a7dff', qwen: '#6a5cf0', kimi: '#1f6fff', pi: '#c2478a', opencode: '#e08a2e', lph: '#2aa198', apex: '#b8623c', atomize: '#7a8b2f' };
+const agentMark = (a) => { const n = agentName(a); let h = 0; for (const c of String(a || '')) h = (h * 31 + c.charCodeAt(0)) % 360; return `<i class="mark" style="--m:${MARK[a] || `hsl(${h} 45% 42%)`}" title="${esc(n)}">${esc(n.charAt(0).toUpperCase())}</i>`; };
+const BRAIN = () => ICON.brain.replace('<svg ', '<svg class="brainy" ');
+const agentName = (a) => (S.labels?.[a] || { demo: 'Demo agent', agent: 'Agent' }[a] || (a ? a.charAt(0).toUpperCase() + a.slice(1) : 'Agent'));
+
+function setSpeed() { const k = 1 / (1 + Math.min(3, S.queue.length / 3)); document.documentElement.style.setProperty('--k', k.toFixed(2)); return k; }
+
+function beatsOf(ev) {
+  if (ev.type === 'prompt') return [{ kind: 'prompt', ev, dur: 2200 }];
+  if (ev.type === 'say') return [{ kind: 'say', ev, dur: Math.min(5200, 1400 + ev.text.length * 14) }];
+  if (ev.type === 'think') return ev.text ? [{ kind: 'think', ev, dur: Math.min(4500, 1500 + ev.text.length * 9) }] : [];
+  if (ev.type === 'tool') return ev.steps.map((_, i) => ({ kind: 'step', tool: ev, i, dur: DUR[ev.steps[i].op] || 2200 }));
+  return [];
+}
+
+function onEvent(ev, { live = true } = {}) {
+  if (ev.type === 'proc') return onProc(ev);
+  if (ev.type === 'fs') return onFs(ev);
+  let s = S.sessions.get(ev.session);
+  if (!s) { s = { key: ev.session, agent: ev.agent, title: '', cwd: '', state: 'idle', last: 0 }; S.sessions.set(ev.session, s); refreshPick(); }
+  s.last = ev.ts; s.agent = ev.agent || s.agent;
+  if (ev.cwd && ev.cwd !== s.cwd) { s.cwd = ev.cwd; s.title = base(ev.cwd); refreshPick(); }
+  if (ev.type === 'session') { if (ev.title && ev.title !== s.title) { s.title = ev.title; s.cwd = ev.cwd || s.cwd; refreshPick(); } }
+  s.state = ev.type === 'turn-end' ? 'idle' : ev.type === 'tool' && ev.steps?.[0]?.op === 'ask' ? 'waiting' : ev.type === 'session' ? s.state : 'working';
+  if (ev.type === 'prompt') { s.prompt = ev.text; s.promptAt = ev.ts; }
+  if (ev.type === 'tool') { ev.at = ev.ts; S.tools.set(ev.session + '|' + ev.id, ev); if (S.tools.size > 300) S.tools.delete(S.tools.keys().next().value); }
+  if (ev.type === 'result') {
+    const t = S.tools.get(ev.session + '|' + ev.id);
+    if (t) { t.done = true; t.ok = ev.ok; (ev.steps || []).forEach((p, i) => t.steps[i] && Object.assign(t.steps[i], p)); markFeed(t); if (S.cur?.tool === t) rerender(); }
+  }
+  // Another project's agent: kept in the list of sessions, never put on stage.
+  if (!inProject(s)) return;
+  // Which session is on stage: the pinned one, else whichever acted last.
+  if (!S.pinned && live && ev.type !== 'session' && S.watch !== ev.session) {
+    const cur = S.sessions.get(S.watch);
+    if (!cur || cur.state === 'idle' || !inProject(cur) || Date.now() - S.lastLive > 8000) switchTo(ev.session);
+  }
+  if (!S.watch) switchTo(ev.session);
+  if (ev.session !== S.watch) return;
+  if (live) S.lastLive = Date.now();
+  addFeed(ev);
+  if (ev.type === 'prompt') S.thoughts = [];
+  if (ev.type === 'say') S.lastSay = ev.text;
+  // When the agent's turn started; on replay its own time, so a session already thinking shows the real wait.
+  if (ev.type === 'turn-end' || ev.type === 'result' || ev.type === 'prompt') S.thinkSince = live ? Date.now() : (+ev.ts || Date.now());
+  if (live) { S.queue.push(...beatsOf(ev)); if (S.queue.length > 40) S.queue.splice(0, S.queue.length - 30); }
+  else if (ev.type === 'tool') S.lastTool = ev;
+}
+
+function switchTo(key) {
+  S.watch = key; S.queue = []; S.cur = null; feed.innerHTML = ''; S.thoughts = []; S.lastTool = null; S.thinkSince = Date.now();
+  $('#pick').value = S.pinned;
+}
+
+function refreshProjects() {
+  const el = $('#proj'); const names = [];
+  for (const s of [...S.sessions.values()].sort((a, b) => b.last - a.last)) { const n = s.cwd && projectOf(s.cwd); if (n && !names.includes(n)) names.push(n); }
+  if (S.project && !names.includes(S.project)) names.unshift(S.project);
+  const html = '<option value="">All projects</option>' + names.slice(0, 40).map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+  el.value = S.project;
+}
+function setProject(name) {
+  S.project = name || '';
+  try { if (S.project) localStorage.setItem(PROJ_KEY, S.project); else localStorage.removeItem(PROJ_KEY); } catch { /* private mode */ }
+  const q = new URLSearchParams(location.search); if (S.project) q.set('project', S.project); else q.delete('project');
+  history.replaceState(null, '', `${location.pathname}${q.toString() ? `?${q}` : ''}`);
+  // Start the stage again on the newest session of the chosen project, from what is already here.
+  S.pinned = ''; S.watch = null; S.queue = []; S.cur = null; S.ambient = undefined; S.thoughts = []; S.lastTool = null; feed.innerHTML = '';
+  const latest = [...S.sessions.values()].filter(inProject).sort((a, b) => b.last - a.last)[0];
+  if (latest) { S.watch = latest.key; S.thinkSince = Date.now(); for (const ev of S.history || []) onEvent(ev, { live: false }); }
+  refreshPick(); setStatus();
+}
+$('#proj').onchange = (e) => setProject(e.target.value);
+function refreshPick() {
+  refreshProjects();
+  const el = $('#pick'); const v = S.pinned;
+  el.innerHTML = '<option value="">Follow the active one</option>' + [...S.sessions.values()].filter(inProject).sort((a, b) => b.last - a.last).slice(0, 25).map((s) => `<option value="${esc(s.key)}">${esc(agentName(s.agent))} · ${esc(s.title || s.key.slice(-8))}</option>`).join('');
+  el.value = v;
+}
+$('#pick').onchange = (e) => { S.pinned = e.target.value; if (S.pinned) { switchTo(S.pinned); for (const ev of S.history || []) if (ev.session === S.pinned) onEvent(ev, { live: false }); } };
+
+// ── feed ──────────────────────────────────────────────────────────────────────────────────────
+const hhmmss = (ts) => new Date(ts).toTimeString().slice(0, 8);
+function addFeed(ev) {
+  let html = null; let cls = ''; let color = 'var(--dim)';
+  if (ev.type === 'prompt') { html = `${ICON.user}<span>${esc(clip(ev.text, 160))}</span>`; color = '#7da2ff'; }
+  else if (ev.type === 'say') { html = `${ICON.chat}<span>${esc(clip(unmark(ev.text), 160))}</span>`; }
+  else if (ev.type === 'think' && ev.text) { html = `${ICON.brain}<span>${esc(clip(ev.text, 160))}</span>`; color = 'var(--think)'; cls = 'think fresh'; noteThought(ev); }
+  else if (ev.type === 'tool') { const s0 = ev.steps[0]; color = stepColor(s0); cls = 'tool' + (ev.done ? (ev.ok === false ? ' bad' : ' ok') : ''); html = `${stepIcon(s0)}<span>${esc(ev.title)}${ev.steps.length > 1 ? ` <i style="color:var(--faint);font-style:normal">· ${ev.steps.length} steps</i>` : ''}</span><i class="st"></i>`; }
+  if (!html) return;
+  const el = document.createElement('div');
+  el.className = 'ev ' + cls; el.style.setProperty('--c', color);
+  el.innerHTML = `<time>${hhmmss(ev.ts)}</time>${html}`;
+  if (ev.type === 'tool') { el.dataset.id = ev.id; el.onclick = () => { S.queue.unshift(...beatsOf(ev)); S.cur = null; }; }
+  else el.onclick = () => { S.queue.unshift(...(ev.type === 'think' ? [{ kind: 'think', ev, dur: 3500 }] : beatsOf(ev))); S.cur = null; };
+  const stick = feed.scrollTop + feed.clientHeight >= feed.scrollHeight - 30;
+  feed.appendChild(el);
+  while (feed.children.length > 1500) feed.firstChild.remove();
+  if (stick) feed.scrollTop = feed.scrollHeight;
+  feedInfo();
+}
+// Looking back: the list keeps its place while you read older steps, and says how to get back.
+function feedInfo() {
+  const away = feed.scrollTop + feed.clientHeight < feed.scrollHeight - 30;
+  $('#feedlatest').hidden = !away; $('#feedn').textContent = feed.children.length ? `${feed.children.length} so far${away ? ' · looking back' : ''}` : '';
+}
+feed.addEventListener('scroll', feedInfo);
+$('#feedlatest').onclick = (e) => { e.stopPropagation(); feed.scrollTop = feed.scrollHeight; feedInfo(); };
+const FEED = { small: 150, key: 'agentpeek.feed' };
+function feedHeight(h, save = true) { const keep = feed.scrollTop + feed.clientHeight >= feed.scrollHeight - 30; h = Math.round(Math.max(60, Math.min(innerHeight * 0.7, h))); feed.style.height = `${h}px`; $('#feedsize').textContent = h > FEED.small + 40 ? 'Smaller' : 'Taller'; if (save) { try { localStorage.setItem(FEED.key, String(h)); } catch { /* private window */ } } if (keep) feed.scrollTop = feed.scrollHeight; feedInfo(); }
+$('#feedsize').onclick = (e) => { e.stopPropagation(); feedHeight(feed.clientHeight > FEED.small + 40 ? FEED.small : innerHeight * 0.5); };
+$('#feedbar').onpointerdown = (e) => {
+  if (e.target.closest('button')) return;
+  const y0 = e.clientY; const h0 = feed.clientHeight; const bar = e.currentTarget; bar.setPointerCapture(e.pointerId);
+  const move = (m) => feedHeight(h0 + (y0 - m.clientY));
+  const up = () => { bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up); };
+  bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
+};
+{ let h = 0; try { h = Number(localStorage.getItem(FEED.key)); } catch { /* private window */ } if (h) feedHeight(h, false); }
+// What the agent thought since the last request, oldest first: the thinking scene shows it as a log.
+function noteThought(ev) { const l = (S.thoughts ||= []); if (!l.some((t) => t.ts === ev.ts && t.text === ev.text)) { l.push({ ts: ev.ts, text: ev.text }); if (l.length > 40) l.shift(); } }
+function markFeed(t) { const el = feed.querySelector(`.ev[data-id="${CSS.escape(t.id)}"]`); if (el) el.classList.add(t.ok === false ? 'bad' : 'ok'); }
+
+// ── processes and traced file activity ────────────────────────────────────────────────────────
+const procsEl = $('#procs');
+function mine(ev) { const s = S.sessions.get(S.watch); return !s?.cwd || !ev.cwd || ev.cwd === s.cwd || s.cwd.startsWith(ev.cwd + '/') || ev.cwd.startsWith(s.cwd + '/'); }
+function onProc(ev) {
+  if (!mine(ev)) return;
+  if (ev.event === 'start') {
+    const short = ev.command.replace(/^\S*\/(ba|z)?sh -l?c (-l )?/, '').replace(/^(\S*\/)?(\S+)/, '$2');
+    if (/^(source |eval |pwd -P)/.test(short) && short.length > 300) return;
+    const el = document.createElement('span'); el.className = 'proc'; el.title = ev.command; el.textContent = `● ${clip(short.replace(/^source \S+shell-snapshots\S+.*?&& (?:\{ )?(?:shopt[^&]*&& )?eval /, ''), 60)}`;
+    procsEl.prepend(el); S.procs.set(ev.pid, el);
+    while (procsEl.children.length > 14) procsEl.lastChild.remove();
+  } else { const el = S.procs.get(ev.pid); S.procs.delete(ev.pid); if (el) { el.classList.add('end'); el.textContent = el.textContent.replace('●', '○') + ` ${(ev.ms / 1000).toFixed(1)}s`; setTimeout(() => el.remove(), 5000); } }
+}
+const FSC = { read: 'read', list: 'nav', write: 'write', mkdir: 'write', delete: 'del', rename: 'write', exec: 'run', connect: 'net', cd: 'nav' };
+function onFs(ev) {
+  if (!mine(ev)) return;
+  const el = document.createElement('span'); el.className = 'fsop'; el.style.setProperty('--c', `var(--${FSC[ev.op] || 'run'})`); el.title = ev.path;
+  el.textContent = `${ev.op} ${ev.op === 'exec' ? (ev.argv || []).join(' ').slice(0, 50) || base(ev.path) : base(ev.path)}`;
+  procsEl.prepend(el); setTimeout(() => el.remove(), 6000);
+  while (procsEl.children.length > 14) procsEl.lastChild.remove();
+}
+
+// ── the stage ─────────────────────────────────────────────────────────────────────────────────
+function show(html, color, late) { stage.style.setProperty('--c', color); stage.innerHTML = `<div class="sc ${late ? 'late' : ''}" style="--c:${color}">${html}</div>`; animate(stage, late); }
+function setTitle(html, color) { title.style.setProperty('--c', color || 'var(--read)'); title.innerHTML = html; }
+
+function renderStep(b, late) {
+  const t = b.tool; const s = t.steps[b.i]; const color = stepColor(s);
+  pipe.innerHTML = t.steps.map((x, i) => `${i ? (x.join === '|' ? '<span class="join pipe" title="output flows into the next step"></span>' : `<span class="join">${x.join === '&&' ? '✓ then' : x.join === '||' ? '✗ else' : 'then'} →</span>`) : ''}<span class="chip ${i === b.i ? 'on' : i < b.i ? 'was' : ''}" style="--c:${stepColor(x)}">${stepIcon(x)}${esc(connectorOf(x)?.name || VERB[x.op] || x.op)}${x.prog && !['Bash', VERB[x.op]].includes(x.prog) && x.op !== 'cd' ? ` · ${esc(base(x.prog))}` : ''}</span>`).join('');
+  setTitle(`${t.steps.length > 1 ? `<span style="color:var(--dim);font-weight:500">Step ${b.i + 1} of ${t.steps.length} · </span>` : ''}<em>${esc(s.label.charAt(0).toUpperCase() + s.label.slice(1))}</em>`, color);
+  if (t.command) {
+    const [a, z] = s.span || [0, 0];
+    cmd.hidden = false; cmd.style.setProperty('--c', color);
+    const c = t.command; const lim = 420;
+    cmd.innerHTML = z > a && z <= c.length ? `<i>${esc(clip(c.slice(Math.max(0, a - 160), a), 200))}</i><b>${esc(clip(c.slice(a, z).trim(), lim))}</b><i>${esc(clip(c.slice(z), 160))}</i>` : esc(clip(c, lim));
+  } else { cmd.hidden = false; cmd.innerHTML = `<i>${esc(agentName(t.agent))} tool:</i> <b style="--c:${color}">${esc(t.tool)}</b>`; }
+  let html;
+  try { html = (SCENES[s.op] || SCENES.run)(s, b.i, t); } catch (e) { html = `<div class="note">${esc(s.label)}</div><div class="out"><div>${esc(e.message)}</div></div>`; }
+  show(html, color, late);
+}
+
+function rerender() { if (S.cur?.kind === 'step') { renderStep(S.cur, true); const s = S.cur.tool.steps[S.cur.i]; S.cur.end = Math.max(S.cur.end, performance.now() + (s.tail?.length || s.hits ? 1400 : 500) * setSpeed()); } }
+
+function render(b) {
+  if (b.kind === 'step') return renderStep(b, false);
+  pipe.innerHTML = ''; cmd.hidden = true;
+  const who = agentName(S.sessions.get(S.watch)?.agent);
+  if (b.kind === 'prompt') { setTitle('You asked', '#7da2ff'); show(`<div class="who r">You</div><div class="bubble you">${esc(clip(b.ev.text, 700))}</div>`, '#7da2ff'); }
+  else if (b.kind === 'say') { setTitle(`<em>${esc(who)} says</em>`, 'var(--read)'); show(`<div class="who">${esc(who)}</div><div class="bubble ai md">${md(clip(b.ev.text, 6000), { plain: true })}</div>`, 'var(--read)'); }
+  else if (b.kind === 'think') thinkScene(b.ev.text, b.ev.ms);
+}
+
+function thinkScene(text, ms) {
+  const who = agentName(S.sessions.get(S.watch)?.agent);
+  pipe.innerHTML = ''; cmd.hidden = true;
+  const agent = S.sessions.get(S.watch)?.agent;
+  setTitle(`<em>${esc(who)} · thinking</em>`, 'var(--think)');
+  // The log: every thought since the request, the one being shown last. An agent that records no thinking text gets one plain line.
+  const log = (S.thoughts || []).filter((t) => t.text !== text).slice(-12).map((t) => `<p><time>${hhmmss(t.ts)}</time>${esc(clip(t.text, 1500))}</p>`).join('') + (text ? `<p>${esc(clip(text, 1500))}</p>` : '');
+  show(`<canvas id="brain"></canvas><div class="thought"><h2>${agentMark(agent)}${BRAIN()}<span class="sh">Thinking<span id="tsec"></span></span></h2>${log ? `<div class="tlog">${log}</div>` : `<p>${S.sessions.get(S.watch)?.agent === 'claude' ? 'Claude Code does not record what it thinks, only for how long.' : 'Reading what came back and deciding the next move.'}</p>`}${ms ? `<p style="color:var(--dim);margin-top:6px">thought for ${(ms / 1000).toFixed(1)} s</p>` : ''}</div>`, 'var(--think)');
+  const tl = stage.querySelector('.tlog'); if (tl) tl.scrollTop = tl.scrollHeight;
+  brain($('#brain'));
+}
+function idleScene() {
+  const s = S.sessions.get(S.watch);
+  pipe.innerHTML = ''; cmd.hidden = true;
+  if (!s) { setTitle('No agent is working right now', 'var(--dim)'); show(`<div class="thought"><h2 style="animation:none;color:var(--dim);background:none;-webkit-text-fill-color:var(--dim)">Nothing to show yet</h2><p style="color:var(--dim)">Start your coding agent in any terminal on this machine<br>(Claude Code, Codex, Gemini, OpenCode, Kimi, Qwen, Pi, or anything else).<br>This window picks it up by itself.</p></div>`, 'var(--faint)'); return; }
+  const waiting = s.state === 'waiting';
+  setTitle(waiting ? `<em>${esc(agentName(s.agent))} is waiting for your answer</em>` : `${esc(agentName(s.agent))} has finished and is waiting for you`, waiting ? 'var(--search)' : 'var(--dim)');
+  const done = !waiting && feed.querySelector('.ev.tool'); // it did something: offer the picture of it, and the report
+  show(`${done ? `<div class="bigrow"><button class="big" data-tree="last">${ICON.tree}<span>Show as a tree<small>everything it just did, in one picture</small></span></button><button class="big" data-export="1" style="--b:var(--write)">${ICON.down}<span>Export report<small>one file with every action</small></span></button></div>` : ''}${S.lastSay ? `<div class="who">${esc(agentName(s.agent))} · last message</div><div class="bubble ai md">${md(clip(S.lastSay, 6000), { plain: true })}</div>` : `<div class="thought"><p style="color:var(--dim)">Idle.</p></div>`}`, waiting ? 'var(--search)' : 'var(--faint)');
+}
+
+// Number tickers, the file deck and timers inside a scene.
+function animate(root, late) {
+  const k = setSpeed();
+  for (const el of root.querySelectorAll('[data-count]')) {
+    const to = Number(el.dataset.count); if (!isFinite(to) || el.dataset.count === '') continue;
+    if (late) { el.textContent = to.toLocaleString(); continue; }
+    const t0 = performance.now(); const d = 1100 * k;
+    const tick = (now) => { if (!el.isConnected) return; const p = Math.min(1, (now - t0) / d); el.textContent = Math.round(to * (1 - Math.pow(1 - p, 3))).toLocaleString(); if (p < 1) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  }
+  const deck = root.querySelector('[data-deck]');
+  if (deck && !late) {
+    const cards = [...deck.children]; const tickEl = root.querySelector('.tick'); let i = 0;
+    const per = Math.max(45, Math.min(150, 1900 * k / cards.length));
+    const iv = setInterval(() => {
+      if (!deck.isConnected) return clearInterval(iv);
+      cards.forEach((c) => c.classList.remove('look'));
+      const c = cards[i % cards.length]; c.classList.add('look');
+      if (tickEl) tickEl.innerHTML = `checking <b>${esc(c.dataset.name)}</b>`;
+      if (++i >= cards.length && cards[0].classList.contains('hit') + cards[0].classList.contains('miss')) { clearInterval(iv); cards.forEach((x) => x.classList.remove('look')); if (tickEl) tickEl.textContent = ''; }
+    }, per);
+  }
+}
+setInterval(() => {
+  for (const el of document.querySelectorAll('[data-elapsed]')) el.textContent = `running for ${Math.max(0, (Date.now() - Number(el.dataset.elapsed)) / 1000).toFixed(0)} s`;
+  for (const el of document.querySelectorAll('[data-ring]')) { const p = Math.min(100, (Date.now() - Number(el.dataset.t0)) / (Number(el.dataset.ring) * 10 || 1)); el.style.setProperty('--p', p); }
+  const ts = $('#tsec'); if (ts && S.ambient === 'think') ts.textContent = thinkingFor(S.thinkSince, Date.now());
+}, 250);
+
+function brain(cv) {
+  if (!cv) return; const ctx = cv.getContext('2d'); const dpr = window.devicePixelRatio || 1;
+  const N = 46; const nodes = Array.from({ length: N }, () => ({ x: Math.random(), y: Math.random(), vx: (Math.random() - .5) * .0009, vy: (Math.random() - .5) * .0009, p: Math.random() * 6 }));
+  const pulses = [];
+  const frame = (t) => {
+    if (!cv.isConnected) return;
+    const w = cv.clientWidth; const h = cv.clientHeight; if (cv.width !== w * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+    for (const n of nodes) { n.x += n.vx; n.y += n.vy; if (n.x < 0 || n.x > 1) n.vx *= -1; if (n.y < 0 || n.y > 1) n.vy *= -1; }
+    const links = [];
+    for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) { const a = nodes[i]; const b = nodes[j]; const d = Math.hypot((a.x - b.x) * w, (a.y - b.y) * h); if (d < 120) { links.push([a, b]); ctx.strokeStyle = `rgba(183,139,255,${(1 - d / 120) * .35})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(a.x * w, a.y * h); ctx.lineTo(b.x * w, b.y * h); ctx.stroke(); } }
+    if (links.length && Math.random() < .25) { const l = links[(Math.random() * links.length) | 0]; pulses.push({ a: l[0], b: l[1], t: 0 }); }
+    for (let i = pulses.length - 1; i >= 0; i--) { const p = pulses[i]; p.t += .035; if (p.t > 1) { pulses.splice(i, 1); p.b.p = 0; continue; } ctx.fillStyle = '#fff'; ctx.shadowColor = '#b78bff'; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc((p.a.x + (p.b.x - p.a.x) * p.t) * w, (p.a.y + (p.b.y - p.a.y) * p.t) * h, 2.2, 0, 7); ctx.fill(); ctx.shadowBlur = 0; }
+    for (const n of nodes) { n.p += .05; const g = Math.max(0, 1 - n.p / 2); ctx.fillStyle = `rgba(${183 + 72 * g},${139 + 116 * g},255,${.55 + .45 * g})`; ctx.beginPath(); ctx.arc(n.x * w, n.y * h, 2 + 3 * g + Math.sin(t / 600 + n.x * 9) * .6, 0, 7); ctx.fill(); }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+// ── the player: one beat at a time, never ahead of what has really happened ───────────────────
+function loop() {
+  const now = performance.now(); const k = setSpeed();
+  const b = S.cur;
+  let hold = false;
+  if (b) {
+    if (b.kind === 'step') { const s = b.tool.steps[b.i]; hold = !b.tool.done && (SLOW.has(s.op) || b.i === b.tool.steps.length - 1); }
+    if (now < b.end || hold) { if (hold && S.queue.length > 6) hold = false; else return setStatus(); }
+    if (S.queue.length === 0 && b.kind === 'step' && now < b.end + 900) return setStatus(); // linger on the last picture
+  }
+  const next = S.queue.shift();
+  if (next) { S.cur = next; S.ambient = null; next.end = now + next.dur * k; render(next); for (const e of feed.querySelectorAll('.ev.now')) e.classList.remove('now'); if (next.tool) feed.querySelector(`.ev[data-id="${CSS.escape(next.tool.id)}"]`)?.classList.add('now'); return setStatus(); }
+  S.cur = null;
+  const s = S.sessions.get(S.watch);
+  const want = !s ? 'none' : s.state === 'working' ? 'think' : 'idle:' + s.state + S.lastSay.length;
+  if (S.ambient !== want) {
+    // A session that was already running when this window opened: show its last action, settled.
+    if (S.lastTool && S.ambient === undefined && s?.state === 'working') { const t = S.lastTool; S.lastTool = null; S.ambient = 'last'; S.cur = { kind: 'step', tool: t, i: t.steps.length - 1, end: now + 1500 }; renderStep(S.cur, true); return setStatus(); }
+    S.ambient = want;
+    if (want === 'think') thinkScene('', 0); else idleScene();
+  }
+  setStatus();
+}
+// " · 42 s" / " · 3 min" / " · 1 h 5 min"; nothing when the start is unknown or not believable (clock 0, future).
+function thinkingFor(since, now) {
+  const sec = Math.round((now - since) / 1000);
+  if (!since || !(sec >= 0) || sec > 86400) return '';
+  return sec < 120 ? ` · ${sec} s` : sec < 3600 ? ` · ${Math.round(sec / 60)} min` : ` · ${Math.floor(sec / 3600)} h ${Math.round((sec % 3600) / 60)} min`;
+}
+function setStatus() {
+  { const w = S.sessions.get(S.watch); const el = $('#task'); el.hidden = !w?.prompt; if (w?.prompt) { const html = `<i>You asked</i><span>${esc(clip(w.prompt, 900))}</span><time>${hhmmss(w.promptAt)}</time>`; if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } } }
+  const s = S.sessions.get(S.watch); const b = S.cur;
+  const state = !s ? 'idle' : b?.kind === 'step' ? 'working' : s.state === 'working' ? (S.queue.length || b ? 'working' : 'thinking') : s.state;
+  document.body.dataset.state = state;
+  const what = !s ? (S.project ? `Waiting for an agent in ${S.project}…` : 'Waiting for an agent…') : b?.kind === 'step' ? `${agentName(s.agent)} · ${VERB[b.tool.steps[b.i].op] || 'working'}` : state === 'thinking' ? `${agentName(s.agent)} · thinking` : state === 'waiting' ? `${agentName(s.agent)} needs your answer` : state === 'idle' ? `${agentName(s.agent)} is idle` : `${agentName(s.agent)} is working`;
+  const html = `${s ? agentMark(s.agent) : ''}${esc(what)}${state === 'thinking' ? BRAIN() : ''}${s ? `<small>${esc(s.title || '')}${S.queue.length > 2 ? ` · catching up (${S.queue.length})` : ''}</small>` : ''}`;
+  if (statusEl.innerHTML !== html) statusEl.innerHTML = html;
+  document.title = (s ? `${what} · agentpeek` : 'agentpeek') + (MACH ? ` · ${MACH}` : '');
+}
+setInterval(loop, 120);
+
+// ── replying: typing into the agent's terminal, answering its questions ──────────────────────
+const R = { on: false, token: '', targets: null, choice: new Map(), forKey: null, asks: [], shown: null, hiddenAsks: new Set(), note: null };
+const KEYCAPS = [['enter', '⏎ Enter'], ['esc', 'Esc'], ['up', '↑'], ['down', '↓'], ['tab', 'Tab'], ['shift-tab', '⇧Tab'], ['ctrl-c', 'Ctrl-C']];
+const replyEl = $('#reply'); const sayEl = $('#say'); const tlabel = $('#tlabel'); const tpick = $('#tpick');
+$('#keys').innerHTML = KEYCAPS.map(([k, t]) => `<button data-key="${k}" title="Send the ${esc(t)} key">${esc(t)}</button>`).join('') + ['1', '2', '3', 'y', 'n'].map((c) => `<button data-char="${c}" title="Type ${c}">${c}</button>`).join('');
+// Another machine's watcher is reached through this one: /m/<name>/… (the list comes from /machines).
+const MACH = new URLSearchParams(location.search).get('m') || ''; const B = MACH ? `/m/${encodeURIComponent(MACH)}` : '';
+const api = (path, opt = {}) => fetch(B + path, { ...opt, headers: { 'x-agentpeek-token': R.token, ...(opt.body ? { 'content-type': 'application/json' } : {}) } }).then((r) => r.json()).catch(() => ({ ok: false, error: 'the watcher did not answer' }));
+const targetNow = () => { const t = R.targets; if (!t) return null; const chosen = R.choice.get(S.watch); return (chosen && t.all.find((x) => x.id === chosen)) || (t.candidates.length === 1 ? t.candidates[0] : null); };
+function drawTarget() {
+  const t = R.targets; const cur = targetNow(); const s = S.sessions.get(S.watch);
+  replyEl.hidden = !R.on || !s || RP.on;
+  if (replyEl.hidden) return;
+  const list = !t ? [] : t.candidates.length > 1 && !R.choice.get(S.watch) ? t.candidates : t.all;
+  const want = !cur || (t && t.candidates.length !== 1);
+  $('#target').classList.toggle('bad', !cur); replyEl.classList.toggle('off', !cur);
+  const note = R.note && Date.now() - R.note.at < 4000 ? ` · <span class="${R.note.ok ? 'sent' : 'err'}">${esc(R.note.text)}</span>` : '';
+  tlabel.innerHTML = (cur ? `Typing into <b>${esc(cur.label)}</b>` : !t ? 'Looking for the terminal…' : t.candidates.length > 1 ? 'Several terminals could be this session:' : list.length ? 'This session’s terminal cannot be typed into. <a data-setup="1">How to change that</a>, or:' : 'Watching only: this agent’s terminal cannot be typed into from outside. <a data-setup="1">How to change that</a>') + note;
+  if (cur && R.behind) tlabel.innerHTML += ' · The agent is waiting for a key behind a screen you hid. <a data-dialog="1">Show it</a>';
+  $('#tip').hidden = !(t && !cur && !t.candidates.length) || TIP.off; // this session has no terminal of its own that can be typed into
+  tpick.hidden = !(want && list.length) && !(cur && t.all.length > 1);
+  const txt = cur ? 'Other terminal…' : `Find a terminal… (${list.length})`; if (tpick.textContent !== txt) tpick.textContent = txt;
+}
+// Choosing a terminal by searching: with many agents running, a plain list is no use.
+const TS = { q: '', hi: 0, shown: [] };
+function terminalRows() {
+  const t = R.targets; if (!t) return [];
+  const s = S.sessions.get(S.watch); const cand = new Set(t.candidates.map((x) => x.id)); const chosen = R.choice.get(S.watch);
+  const rank = (x) => (cand.has(x.id) ? 0 : x.agent === s?.agent ? 1 : 2);
+  const terms = TS.q.toLowerCase().split(/\s+/).filter(Boolean);
+  return t.all.map((x) => ({ ...x, mine: cand.has(x.id), chosen: x.id === chosen, hay: `${x.label} ${x.cwd} ${x.agent} ${x.via}`.toLowerCase() }))
+    .filter((x) => terms.every((w) => x.hay.includes(w)))
+    .sort((a, b) => rank(a) - rank(b) || String(a.cwd).localeCompare(String(b.cwd)) || a.label.localeCompare(b.label));
+}
+function drawTerminals() {
+  const el = $('#tlist'); if (!el) return;
+  TS.shown = terminalRows(); TS.hi = Math.max(0, Math.min(TS.hi, TS.shown.length - 1));
+  const terms = TS.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const mark = (v) => { let h = esc(v); for (const w of terms) h = h.replace(new RegExp(`(${esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})(?![^<]*>)`, 'gi'), '<mark>$1</mark>'); return h; };
+  el.innerHTML = TS.shown.slice(0, 200).map((x, i) => `<button class="trow${i === TS.hi ? ' hi' : ''}" data-term="${esc(x.id)}"><b>${mark(x.label)}</b><span title="${esc(x.cwd)}">${mark(x.cwd || '')}</span>${x.chosen ? '<em>chosen</em>' : x.mine ? '<em>this session’s folder</em>' : ''}</button>`).join('')
+    || `<div class="mnote">${R.targets?.all.length ? 'No terminal matches.' : 'No terminal can be typed into. Agents inside tmux, or started with agentpeek run --input, appear here.'}</div>`;
+  $('#sheetsub').textContent = `${TS.shown.length} of ${R.targets?.all.length || 0} terminals${TS.shown.length > 200 ? ' · first 200 shown, keep typing' : ''} · ↑ ↓ and Enter choose`;
+  el.querySelector('.hi')?.scrollIntoView({ block: 'nearest' });
+}
+function pickTerminal(id) { if (id) R.choice.set(S.watch, id); else R.choice.delete(S.watch); closeSheet(); drawTarget(); sayEl.focus(); }
+function openTerminals() {
+  TS.q = ''; TS.hi = 0; SH.kind = 'terms'; SH.done = null;
+  sheet({ title: 'Which terminal is this session in?', body: '<input id="tsearch" type="search" placeholder="Search by agent, folder, tmux session…" autocomplete="off" spellcheck="false"><div id="tlist"></div>', foot: `${R.choice.get(S.watch) ? '<button data-term="">Back to automatic</button>' : ''}<span class="grow"></span><button data-setup="1">None of these?</button><button data-sheet="no">Close</button>` });
+  const q = $('#tsearch');
+  q.oninput = () => { TS.q = q.value; TS.hi = 0; drawTerminals(); };
+  q.onkeydown = (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); TS.hi += e.key === 'ArrowDown' ? 1 : -1; drawTerminals(); }
+    else if (e.key === 'Enter') { e.preventDefault(); const x = TS.shown[TS.hi]; if (x) pickTerminal(x.id); }
+  };
+  drawTerminals(); q.focus();
+}
+async function findTarget() {
+  if (!R.on || !S.watch || document.hidden) return;
+  const key = S.watch; const r = await api(`/targets?session=${encodeURIComponent(key)}`);
+  if (key !== S.watch) return;
+  if (r.ok) R.targets = r; R.forKey = key; drawTarget();
+}
+async function sendToAgent(msg) {
+  const cur = targetNow();
+  if (!cur) { R.note = { ok: false, text: 'choose a terminal first', at: Date.now() }; drawTarget(); return false; }
+  const r = await api('/send', { method: 'POST', body: JSON.stringify({ session: S.watch, target: cur.id, ...msg }) });
+  R.note = { ok: !!r.ok, text: r.ok ? 'sent' : r.error || 'not sent', at: Date.now() };
+  drawTarget(); setTimeout(drawTarget, 4100);
+  if (!r.ok) findTarget(); else if ($('#sheet').hidden) setTimeout(checkDialog, 900);
+  return !!r.ok;
+}
+tpick.onclick = openTerminals;
+$('#keys').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; sendToAgent(b.dataset.key ? { keys: [b.dataset.key] } : { text: b.dataset.char }); sayEl.focus(); };
+const grow = () => { sayEl.style.height = 'auto'; sayEl.style.height = Math.min(120, sayEl.scrollHeight + 2) + 'px'; };
+async function submitSay() { const text = sayEl.value; const ok = await sendToAgent(text ? { text, enter: true } : { keys: ['enter'] }); if (ok) { sayEl.value = ''; grow(); } }
+sayEl.oninput = grow;
+sayEl.onkeydown = (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submitSay(); }
+  else if (e.key === 'Escape') { e.preventDefault(); sendToAgent({ keys: ['esc'] }); }
+  else if (!sayEl.value && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); sendToAgent({ keys: [e.key === 'ArrowUp' ? 'up' : 'down'] }); }
+};
+$('#send').onclick = () => { submitSay(); sayEl.focus(); };
+setInterval(() => { if (R.forKey !== S.watch) { R.targets = null; drawTarget(); } findTarget(); }, 4000);
+setInterval(() => { if (R.on && R.forKey !== S.watch) { R.targets = null; R.forKey = S.watch; drawTarget(); findTarget(); } }, 300);
+
+// A small, safe Markdown: what a question's intro and help use. Everything is escaped first.
+// Markdown as one plain line (for the list of events): the words, without the marks.
+const unmark = (t) => String(t ?? '').replace(/```\w*/g, '').replace(/^\s*(#{1,6}|[-*]|>)\s+/gm, '').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '$1').replace(/\s*\n+\s*/g, ' ').trim();
+function md(src, { plain = false } = {}) {
+  const inl = (t) => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>').replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  const out = []; const lines = String(src || '').replace(/\r/g, '').split('\n'); let i = 0;
+  while (i < lines.length) {
+    const l = lines[i];
+    if (/^```/.test(l)) { const lang = l.slice(3).trim(); const buf = []; i++; while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]); i++; out.push(!plain && (lang === 'chart' || lang === 'stats') ? '<p><i>A chart is part of this question: use “Full page” above to see it.</i></p>' : `<pre>${esc(buf.join('\n'))}</pre>`); continue; }
+    if (!l.trim()) { i++; continue; }
+    const h = /^(#{1,6})\s+(.*)$/.exec(l); if (h) { out.push(`<h${h[1].length < 3 ? 3 : 4}>${inl(h[2])}</h${h[1].length < 3 ? 3 : 4}>`); i++; continue; }
+    if (/^\s*\|.*\|\s*$/.test(l) && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1] || '')) {
+      const cells = (r) => r.trim().replace(/^\||\|$/g, '').split('|').map((c) => inl(c.trim()));
+      const head = cells(l); i += 2; const body = []; while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) body.push(cells(lines[i++]));
+      out.push(`<table><tr>${head.map((c) => `<th>${c}</th>`).join('')}</tr>${body.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>`); continue;
+    }
+    const li = /^\s*([-*]|\d+[.)])\s+/;
+    if (li.test(l)) { const tag = /^\s*\d/.test(l) ? 'ol' : 'ul'; const items = []; while (i < lines.length && (li.test(lines[i]) || (/^\s{2,}\S/.test(lines[i]) && items.length))) { if (li.test(lines[i])) items.push(lines[i].replace(li, '')); else items[items.length - 1] += ' ' + lines[i].trim(); i++; } out.push(`<${tag}>${items.map((x) => `<li>${inl(x)}</li>`).join('')}</${tag}>`); continue; }
+    if (/^>\s?/.test(l)) { const buf = []; while (i < lines.length && /^>\s?/.test(lines[i])) buf.push(lines[i++].replace(/^>\s?/, '').replace(/^\[!(\w+)\]\s*/, (m, k) => `**${k[0] + k.slice(1).toLowerCase()}:** `)); out.push(`<blockquote>${inl(buf.join(' '))}</blockquote>`); continue; }
+    const buf = []; while (i < lines.length && lines[i].trim() && !/^(```|#{1,6}\s|>\s?)/.test(lines[i]) && !li.test(lines[i])) buf.push(lines[i++]);
+    out.push(`<p>${inl(buf.join('\n')).replace(/\n/g, '<br>')}</p>`);
+  }
+  return out.join('');
+}
+
+// A question asked through talkweb2me is answered right here: in agentpeek's own form (the
+// default), or in that server's page inside a frame (--ask frame).
+const A = { values: {}, spec: null, id: null, busy: false };
+function askFormHtml(spec) {
+  const v = A.values;
+  const qs = spec.questions.map((q) => {
+    const head = q.type === 'info' ? (q.label ? `<label>${esc(q.label)}</label>` : '') : `<label>${esc(q.label)}${q.required ? '' : '<small>optional</small>'}</label>`;
+    const help = q.help ? `<div class="help md">${md(q.help)}</div>` : '';
+    let body = '';
+    if (q.type === 'info') body = `<div class="md">${md(q.body)}</div>`;
+    else if (q.type === 'choice') {
+      const sel = new Set([].concat(v[q.id] ?? []));
+      const opts = q.options.map((o) => `<button type="button" class="opt${q.multiple ? ' multi' : ''}${sel.has(o.value) ? ' on' : ''}" data-q="${esc(q.id)}" data-v="${esc(o.value)}"><i></i><span>${esc(o.label)}${o.recommended ? '<em>recommended</em>' : ''}${o.description ? `<small>${esc(o.description)}</small>` : ''}</span></button>`).join('');
+      const other = q.allow_other ? `<button type="button" class="opt${q.multiple ? ' multi' : ''}${sel.has('__other__') ? ' on' : ''}" data-q="${esc(q.id)}" data-v="__other__"><i></i><span>Something else</span></button>${sel.has('__other__') ? `<input type="text" data-in="${esc(q.id)}__other" value="${esc(v[`${q.id}__other`] || '')}" placeholder="Type your answer">` : ''}` : '';
+      body = opts + other;
+    } else if (q.type === 'confirm') body = `<div class="yn">${[['Yes', true], ['No', false]].map(([t, b]) => `<button type="button" class="opt${v[q.id] === b ? ' on' : ''}" data-q="${esc(q.id)}" data-b="${b}"><i></i><span>${t}</span></button>`).join('')}</div>`;
+    else if (q.type === 'textarea') body = `<textarea data-in="${esc(q.id)}" placeholder="${esc(q.placeholder)}">${esc(v[q.id] ?? '')}</textarea>`;
+    else body = `<input type="${q.type === 'number' ? 'number' : q.type === 'date' ? 'date' : 'text'}" data-in="${esc(q.id)}" value="${esc(v[q.id] ?? '')}" placeholder="${esc(q.placeholder)}"${q.min != null ? ` min="${esc(q.min)}"` : ''}${q.max != null ? ` max="${esc(q.max)}"` : ''}>`;
+    return `<div class="q${q.type === 'info' ? ' info' : ''}" data-qid="${esc(q.id)}">${head}${help}${body}</div>`;
+  }).join('');
+  return `${spec.intro ? `<div class="md">${md(spec.intro)}</div>` : ''}${qs}<div class="q"><label>Anything else?<small>optional</small></label><textarea id="askcomment" placeholder="A note for the agent">${esc(v.__comment || '')}</textarea></div><div id="askfoot"><div id="askerr"></div><button class="go" data-ask="send">${esc(spec.submit_label || 'Send answers')}</button><button class="alt" data-ask="decline" title="The agent asks in its terminal instead">Answer in the terminal instead</button></div>`;
+}
+function drawAskForm(keepFocus) {
+  const el = $('#askform'); const top = el.scrollTop; const act = keepFocus && document.activeElement?.dataset?.in;
+  el.innerHTML = askFormHtml(A.spec); el.scrollTop = top;
+  if (act) { const f = el.querySelector(`[data-in="${CSS.escape(act)}"]`); if (f) { f.focus(); try { f.setSelectionRange(f.value.length, f.value.length); } catch { /* not a text field */ } } }
+}
+function openAskForm(a) {
+  const same = A.id === a.id; A.id = a.id; A.spec = a.spec; A.busy = false;
+  if (same) return drawAskForm(false); // hidden and shown again: what was filled in is kept
+  A.values = {};
+  for (const q of a.spec.questions) { if (q.default == null || q.type === 'info') continue; A.values[q.id] = q.type === 'choice' ? (q.multiple ? [].concat(q.default).map(String) : String(q.default)) : q.type === 'confirm' ? !!q.default : q.default; }
+  drawAskForm(false);
+}
+$('#askform').onclick = async (e) => {
+  const o = e.target.closest('.opt');
+  if (o) {
+    const q = A.spec.questions.find((x) => x.id === o.dataset.q); if (!q) return;
+    if (o.dataset.b) A.values[q.id] = o.dataset.b === 'true';
+    else if (q.multiple) { const set = new Set([].concat(A.values[q.id] ?? [])); if (set.has(o.dataset.v)) set.delete(o.dataset.v); else set.add(o.dataset.v); A.values[q.id] = [...set]; } else A.values[q.id] = o.dataset.v;
+    drawAskForm(false);
+    if (o.dataset.v === '__other__') $('#askform').querySelector(`[data-in="${CSS.escape(q.id)}__other"]`)?.focus();
+    return;
+  }
+  const b = e.target.closest('button[data-ask]'); if (!b || A.busy) return;
+  A.busy = true; b.textContent = 'Sending…';
+  const { __comment, ...values } = A.values;
+  const r = await api(b.dataset.ask === 'send' ? '/ask/answer' : '/ask/decline', { method: 'POST', body: JSON.stringify({ id: A.id, values, comment: __comment || '' }) });
+  A.busy = false;
+  if (r.ok) { R.asks = R.asks.filter((a) => a.id !== A.id); drawAsks(); return; }
+  drawAskForm(false); $('#askerr').textContent = r.error || 'Not sent.';
+  const miss = /^Please answer: (.*)$/.exec(r.error || ''); if (miss) for (const q of A.spec.questions) if (miss[1].split('; ').includes(q.label)) $('#askform').querySelector(`[data-qid="${CSS.escape(q.id)}"]`)?.classList.add('miss');
+};
+$('#askform').oninput = (e) => { const t = e.target; if (t.id === 'askcomment') A.values.__comment = t.value; else if (t.dataset.in) A.values[t.dataset.in] = t.value; };
+function drawAsks() {
+  const open = R.asks.filter((a) => !R.hiddenAsks.has(a.id)); const bar = $('#askbar'); const pane = $('#askpane');
+  const show = open[0] || null;
+  if (!show) { pane.hidden = true; if (R.shown) { $('#askframe').src = 'about:blank'; R.shown = null; } }
+  else if (R.shown !== show.id) {
+    R.shown = show.id; const own = !!show.spec && R.askUi !== 'frame';
+    $('#askframe').hidden = own; $('#askform').hidden = !own; $('#askopen').href = show.url;
+    if (own) { $('#askframe').src = 'about:blank'; openAskForm(show); } else $('#askframe').src = show.url;
+    $('#asktitle').textContent = `${show.agent ? agentName(show.agent) + ' asks: ' : ''}${show.title || 'A question'}`; $('#askmore').textContent = [show.project, R.asks.length > 1 ? `${R.asks.length} questions open` : ''].filter(Boolean).join(' · '); pane.hidden = false;
+  }
+  const waiting = R.asks.filter((a) => R.hiddenAsks.has(a.id));
+  bar.hidden = !waiting.length || !!show;
+  if (!bar.hidden) bar.innerHTML = `<b>${esc(waiting.length === 1 ? `Waiting for your answer: ${waiting[0].title || 'a question'}` : `${waiting.length} questions are waiting for your answer`)}</b><button>Answer</button>`;
+}
+$('#askclose').onclick = () => { if (R.shown) R.hiddenAsks.add(R.shown); drawAsks(); };
+$('#askbar').onclick = () => { R.hiddenAsks.clear(); drawAsks(); };
+function onAsks(list) { R.asks = list || []; for (const id of [...R.hiddenAsks]) if (!R.asks.some((a) => a.id === id)) R.hiddenAsks.delete(id); drawAsks(); }
+
+$('#task').onclick = () => $('#task').classList.toggle('open');
+
+// ── steering the agent: stop, model, mode… (what its own terminal commands offer) ───────────
+function drawControls() {
+  const s = S.sessions.get(S.watch); const list = (S.controls && (S.controls[s?.agent] || S.controls['*'])) || [];
+  const html = !s || !R.on ? '' : list.map((c) => { const early = c.needs === 'prompt' && !s.prompt; return `<button data-ctl="${esc(c.id)}" class="${c.id === 'stop' ? 'stop' : ''}"${early ? ' disabled' : ''} title="${esc(early ? 'Nothing to do yet: the conversation is empty' : c.hint || '')}">${esc(c.label)}</button>`; }).join('') + `<button data-ctl="!kill" title="Send an interrupt signal to the agent's process. Works without a terminal; twice within 5 s ends the process.">Force stop</button>`;
+  const el = $('#ctl'); if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+}
+// One sheet for everything that used to be a browser dialog: the agent's own menus, confirmations, setup help.
+const SH = { kind: null, done: null, menu: null, panel: null, actions: [], ctl: null, busy: false, raw: false, auto: false, seen: '' };
+// Closing the sheet closes the agent's list too (Esc), unless the screen could not be made sense of: then the person decides.
+// A screen the window noticed by itself (the agent asking for permission, say) is only hidden: leaving it is the person's call.
+const leaveMenu = () => { if (SH.kind === 'menu' && !SH.raw && !SH.auto) sendToAgent({ keys: ['esc'] }); };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+function sheet({ title, sub = '', body = '', foot = '' }) { $('#sheettitle').textContent = title; $('#sheetsub').textContent = sub; $('#sheetbody').innerHTML = body; $('#sheetfoot').innerHTML = foot; $('#sheet').hidden = false; }
+function closeSheet(result) { $('#sheet').hidden = true; const d = SH.done; SH.kind = null; SH.done = null; if (d) d(result); SH.menu = null; SH.panel = null; SH.auto = false; }
+const confirmSheet = (text, { ok = 'Yes', danger = false, title = 'Are you sure?' } = {}) => new Promise((resolve) => {
+  SH.kind = 'confirm'; SH.done = (v) => resolve(!!v);
+  sheet({ title, body: `<div class="mnote">${esc(text)}</div>`, foot: `<button class="${danger ? 'danger' : 'go'}" data-sheet="yes">${esc(ok)}</button><button data-sheet="no">Cancel</button>` });
+});
+const menuUrl = () => `/menu?session=${encodeURIComponent(S.watch)}${targetNow() ? `&target=${encodeURIComponent(targetNow().id)}` : ''}`;
+const KEYROW = [['up', '↑'], ['down', '↓'], ['enter', '⏎ Enter'], ['esc', 'Esc']];
+function drawMenu(r) {
+  const c = SH.ctl; const m = r?.menu; const p = (!m && r?.panel) || null; SH.menu = m || null; SH.panel = p; SH.actions = m?.actions || p?.actions || []; SH.raw = !!r && !m && !p; SH.seen = r?.text || '';
+  const adjOf = (list) => list.map((a) => `<div class="madj"><button data-keys="left" title="${esc(a.hint)}">◀</button><span>${esc(a.label)}</span><button data-keys="right" title="${esc(a.hint)}">▶</button></div>`).join('');
+  const actsOf = (list) => list.map((a, i) => `<button class="${i === 0 && !a.keys?.includes('esc') ? 'go' : ''}" data-act="${i}">${esc(a.label[0].toUpperCase() + a.label.slice(1))}<kbd>${esc(a.key)}</kbd></button>`).join('');
+  const hide = SH.auto ? '<span class="grow"></span><button data-sheet="no" title="Hide this; the agent keeps waiting">Hide</button>' : '';
+  const keys = KEYROW.map(([k, t]) => `<button data-keys="${k}">${t}</button>`).join('');
+  if (!r) return sheet({ title: c.label.replace(/…$/, ''), sub: 'Asking the agent…', body: '<div class="mnote">Reading the list from the agent’s terminal.</div>' });
+  if (m) {
+    const rows = m.rows.map((x, i) => `<button class="mrow${x.cursor ? ' cur' : ''}" data-row="${i}"><u>${x.fold ? esc(x.fold) : x.n != null ? `${x.n}.` : ''}</u><b>${esc(x.label)}</b><span>${esc(x.desc)}</span>${x.current ? '<em>current</em>' : ''}</button>`).join('');
+    const adj = adjOf(m.adjust);
+    const acts = actsOf(m.actions) || `<button class="go" data-keys="enter">Choose<kbd>Enter</kbd></button><button data-keys="esc">Cancel<kbd>Esc</kbd></button>`;
+    const more = (t, i) => (t ? `<button class="mrow" data-row="${i}"><u></u><span>${esc(t)}</span></button>` : '');
+    return sheet({ title: m.title || c.label.replace(/…$/, ''), sub: m.sub, body: more(m.above, -1) + rows + more(m.below, m.rows.length) + adj + m.notes.map((n) => `<div class="mnote">${esc(n)}</div>`).join(''), foot: acts + hide });
+  }
+  // Not a list, but a screen that waits for a key (a usage report…): the screen itself, and the keys it names.
+  if (p) return sheet({ title: c.label.replace(/…$/, ''), sub: 'The agent is showing this and waits for a key', body: `<pre>${esc((r.text || '').split('\n').filter((l) => l.trim() !== p.hint).join('\n').replace(/\s+$/, ''))}</pre>${adjOf(p.adjust)}`, foot: p.actions.map((a, i) => ({ a, i })).sort((x, y) => (y.a.keys?.includes('esc') ? 1 : 0) - (x.a.keys?.includes('esc') ? 1 : 0)).map(({ a, i }) => `<button class="${a.keys?.includes('esc') ? 'go' : ''}" data-act="${i}">${esc(a.label[0].toUpperCase() + a.label.slice(1))}<kbd>${esc(a.key)}</kbd></button>`).join('') + hide });
+  if (r.readable) return sheet({ title: c.label.replace(/…$/, ''), sub: 'The agent’s terminal, as it is now', body: `<div class="mnote">No list was recognised on the screen, so here is the screen itself. The keys below go to the agent.</div><pre>${esc(r.text || '')}</pre>`, foot: `${keys}<span class="grow"></span><button data-sheet="no">Close</button>` });
+  return sheet({ title: c.label.replace(/…$/, ''), sub: 'The list is open in the agent’s terminal', body: `<div class="mnote">${esc(r.error || 'This terminal cannot be read from here, so the list is shown in the terminal itself. The keys below go to the agent.')}</div>`, foot: `${keys}<span class="grow"></span><button data-sheet="no">Close</button>` });
+}
+// Read the terminal until it shows a list (or, once one was shown, until it is gone: the choice was made).
+async function readMenu({ tries = 6, hadMenu = false } = {}) {
+  let r = null;
+  for (let i = 0; i < tries && SH.kind === 'menu'; i++) { await wait(i ? 300 : 220); r = await api(menuUrl()); if (!r.ok || !r.readable || r.menu || r.panel) break; if (hadMenu && i >= 1) break; }
+  if (SH.kind !== 'menu') return;
+  if (hadMenu && r?.ok && r.readable && !r.menu && !r.panel) { const last = (r.text || '').split('\n').map((l) => l.trim()).filter((l) => /^[⎿•]/.test(l)).pop(); closeSheet(); if (last) { R.note = { ok: true, text: clip(last.replace(/^[⎿•]\s*/, ''), 70), at: Date.now() }; drawTarget(); setTimeout(drawTarget, 4100); } return; }
+  drawMenu(r?.ok ? r : { readable: false, error: r?.error });
+}
+async function openMenu(c) {
+  SH.kind = 'menu'; SH.ctl = c; SH.done = null; SH.auto = false; drawMenu(null);
+  if (!(await sendToAgent({ text: c.text || '', keys: c.keys || [], enter: !!c.enter }))) { SH.kind = null; closeSheet(); return; }
+  await readMenu({ tries: 8 });
+}
+async function menuSend(msg) { if (SH.busy) return; SH.busy = true; const had = !!(SH.menu || SH.panel); try { if (await sendToAgent(msg)) await readMenu({ tries: 4, hadMenu: had }); } finally { SH.busy = false; } }
+// The agent may sit behind a menu or a screen that waits for a key without anyone having asked for it from
+// here (a slash command typed in the reply line, a permission question): the window notices and shows it.
+const IGN = new Map(); // session → the screen that was hidden, not to be shown again until it changes
+async function checkDialog() {
+  if (!R.on || RP.on || document.hidden || !$('#sheet').hidden || !targetNow() || !$('#askpane').hidden) return;
+  const key = S.watch; const r = await api(menuUrl());
+  if (key !== S.watch || !$('#sheet').hidden || !r.ok || !(r.menu || r.panel)) { if (r.ok && !(r.menu || r.panel)) { IGN.delete(key); if (R.behind) { R.behind = false; drawTarget(); } } return; }
+  if (IGN.get(key) === r.text) { if (!R.behind) { R.behind = true; drawTarget(); } return; }
+  R.behind = false;
+  SH.kind = 'menu'; SH.ctl = { label: 'The agent is waiting for you' }; SH.done = () => { if (SH.auto) IGN.set(key, SH.seen); }; SH.auto = true; drawMenu(r);
+}
+setInterval(checkDialog, 3000);
+$('#sheet').onclick = (e) => {
+  if (e.target.id === 'sheet' || e.target.closest('#sheetx')) { leaveMenu(); closeSheet(false); return; }
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.term !== undefined) return pickTerminal(b.dataset.term);
+  if (b.dataset.setup) return showSetup();
+  if (b.dataset.sheet) return closeSheet(b.dataset.sheet === 'yes');
+  if (b.dataset.copy) { navigator.clipboard?.writeText(b.dataset.copy).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1400); }, () => {}); return; }
+  if (b.dataset.tip) return tipChoice(b.dataset.tip);
+  if (SH.kind !== 'menu') return;
+  if (b.dataset.row && SH.menu) { const d = Number(b.dataset.row) - SH.menu.cursor; if (d) menuSend({ keys: Array(Math.min(40, Math.abs(d))).fill(d < 0 ? 'up' : 'down') }); return; }
+  if (b.dataset.act) { const a = SH.actions[Number(b.dataset.act)]; if (a) menuSend(a.keys ? { keys: a.keys } : { text: a.text }); return; }
+  if (b.dataset.keys) menuSend({ keys: [b.dataset.keys] });
+};
+addEventListener('keydown', (e) => {
+  if ($('#sheet').hidden) return;
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); leaveMenu(); closeSheet(false); return; }
+  if (SH.kind === 'confirm' && e.key === 'Enter') { e.preventDefault(); closeSheet(true); return; }
+  if (SH.kind !== 'menu') return;
+  const k = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'enter' }[e.key];
+  if (k) { e.preventDefault(); e.stopPropagation(); menuSend({ keys: [k] }); }
+}, true);
+
+// ── no terminal to type into: say what would give one (tmux, or a terminal agentpeek owns) ──
+const TIP = { get off() { try { return localStorage.getItem('agentpeek.tip') === 'no'; } catch { return false; } }, set off(v) { try { if (v) localStorage.setItem('agentpeek.tip', 'no'); else localStorage.removeItem('agentpeek.tip'); } catch { /* private mode */ } } };
+const cmdLine = (c) => `<div class="cmd"><code>${esc(c)}</code><button data-copy="${esc(c)}">Copy</button></div>`;
+function showSetup() {
+  const s = S.sessions.get(S.watch); const agent = s?.agent && s.agent !== 'demo' ? s.agent : 'claude'; const su = S.setup || {};
+  const tmux = su.tmux
+    ? `<div class="mnote">tmux is installed on this machine (${esc(su.version || 'tmux')}).</div>`
+    : `<div class="mnote">tmux is not installed here.${su.install ? ' Install it with:' : ` ${esc(su.note || 'Install it with your package manager.')}`}</div>${su.install ? cmdLine(su.install) : ''}`;
+  SH.kind = 'setup'; SH.done = null;
+  sheet({ title: 'Reply and steer from this window', sub: 'A plain terminal window cannot be typed into or read by another program. Either of these gives agentpeek a way in.',
+    body: `<h5>Run the agent inside tmux<small>recommended</small></h5>
+<div class="mnote">tmux keeps a terminal running on its own: the agent survives a closed window, a dropped SSH connection or a crashed terminal app, and you can come back to it from anywhere. agentpeek finds the pane by itself, types your replies into it and reads its menus (the model list, for one).</div>
+${tmux}
+<div class="mnote">Start a session, or come back to it if it exists:</div>${cmdLine('tmux new -As agents')}
+<div class="mnote">Then start the agent in it as you always do:</div>${cmdLine(agent)}
+<div class="mnote">Leave it running with <b>Ctrl-B</b> then <b>D</b>; the first line brings it back. Nothing else to set up.</div>
+<h5>Or, without tmux</h5>
+<div class="mnote">Let agentpeek own the agent’s terminal. Works in any terminal program (needs python3); the agent ends when that window closes.</div>${cmdLine(`agentpeek run --input -- ${agent}`)}
+<div class="mnote">Watching works either way. This is only about typing from here.</div>`,
+    foot: `<button class="go" data-sheet="no">Got it</button><span class="grow"></span>${TIP.off ? '<button data-tip="yes">Suggest this again</button>' : '<button data-tip="no">Don’t suggest this again</button>'}` });
+}
+function tipChoice(v) { if (v === 'how') return showSetup(); TIP.off = v === 'no'; if (!$('#sheet').hidden && SH.kind === 'setup') closeSheet(); drawTarget(); }
+$('#tip').onclick = (e) => { const b = e.target.closest('button'); if (b) tipChoice(b.dataset.tip); };
+$('#tlabel').onclick = (e) => { if (e.target.closest('a[data-setup]')) showSetup(); else if (e.target.closest('a[data-dialog]')) { IGN.delete(S.watch); R.behind = false; checkDialog(); } };
+
+let lastKill = 0;
+$('#ctl').onclick = async (e) => {
+  const b = e.target.closest('button'); if (!b) return; const s = S.sessions.get(S.watch); if (!s) return;
+  if (b.dataset.ctl === '!kill') {
+    const again = Date.now() - lastKill < 5000; if (again && !(await confirmSheet('This ends the agent process. What it was doing is lost.', { title: 'End the agent process?', ok: 'End it', danger: true }))) return; lastKill = Date.now();
+    const r = await api('/signal', { method: 'POST', body: JSON.stringify({ session: S.watch, target: targetNow()?.id, signal: again ? 'term' : 'int' }) });
+    R.note = { ok: !!r.ok, text: r.ok ? (again ? 'process ended' : 'interrupt sent') : r.error || 'not sent', at: Date.now() }; drawTarget(); return;
+  }
+  const c = ((S.controls[s.agent] || S.controls['*']) || []).find((x) => x.id === b.dataset.ctl); if (!c) return;
+  if (c.id === 'stop' && !targetNow()) { const r = await api('/signal', { method: 'POST', body: JSON.stringify({ session: S.watch, signal: 'int' }) }); R.note = { ok: !!r.ok, text: r.ok ? 'interrupt sent' : r.error || 'not sent', at: Date.now() }; drawTarget(); return; }
+  if (!targetNow() && R.targets && !R.targets.candidates.length) return showSetup(); // nothing can be typed into: say how to change that
+  if (c.confirm && !(await confirmSheet(c.confirm, { title: c.label, ok: c.label }))) return;
+  if (c.menu) return openMenu(c);
+  sendToAgent({ text: c.text || '', keys: c.keys || [], enter: !!c.enter });
+};
+setInterval(drawControls, 500);
+
+// ── history: replay a recorded session, export it ─────────────────────────────────────────────
+const RP = { on: false, id: null, events: [], i: 0, playing: false, timer: null, meta: null };
+// ── the tree: a whole session (or its last request) as one picture, every node opening its details ──
+// Drawn by lib/tree.mjs, which the watcher serves; the same file is what an exported report carries.
+const TV = { lib: null, events: [], id: null, view: null };
+const exportUrl = (id, more = '') => `${B}/export?id=${encodeURIComponent(id)}&format=tree${more}`;
+async function treeSource() {
+  if (RP.on) return { events: RP.events, id: RP.id };
+  const key = S.watch; if (!key) return { events: [], id: null };
+  const r = await api(`/recording?id=${encodeURIComponent(key)}`);
+  return r.ok && r.events.length ? { events: r.events, id: key } : { events: (S.history || []).filter((e) => e.session === key), id: null }; // recording off: what this window has seen
+}
+function drawTree() {
+  const el = $('#treeview'); TV.view?.destroy(); TV.view = null;
+  if (!TV.events.some((e) => e.type === 'tool' || e.type === 'prompt')) { el.innerHTML = '<p>Nothing to draw yet: this session has not done anything.</p>'; return; }
+  const model = TV.lib.sessionTree(TV.events, { turn: $('#treescope').value === 'all' ? 'all' : 'last', agentName });
+  $('#treetitle').textContent = `Tree · ${model.title}`;
+  TV.view = TV.lib.mountView(el, model, { fileName: `agentpeek-tree-${model.title.replace(/[^a-z0-9]+/gi, '-')}`,
+    detail(n) { // actions and their steps get the same drawings as the stage
+      const d = n.data; if (!d?.steps?.length) return null;
+      const which = d.i !== undefined ? [d.i] : d.steps.map((_, i) => i);
+      const body = which.map((i) => { const s = d.steps[i]; let html; try { html = (SCENES[s.op] || SCENES.run)(s, i, { at: d.at, steps: d.steps, done: true, tool: d.tool, agent: d.agent }); } catch (e) { html = `<div class="note">${esc(s.label)}</div><div class="out"><div>${esc(e.message)}</div></div>`; } return `<div class="sc late" style="--c:${stepColor(s)}">${which.length > 1 ? `<div class="note"><b>${i + 1}. ${esc(s.label || s.op)}</b></div>` : ''}${html}</div>`; }).join('');
+      return TV.lib.detailHtml({ ...n, detail: { ...n.detail, blocks: [] } }) + (d.command ? `<div class="cmdline" style="--c:${stepColor(d.steps[which[0]])};max-height:none;margin-top:10px">${which.length === 1 && d.steps[which[0]].span?.[1] > d.steps[which[0]].span[0] ? `<i>${esc(d.command.slice(0, d.steps[which[0]].span[0]))}</i><b>${esc(d.command.slice(...d.steps[which[0]].span))}</b><i>${esc(d.command.slice(d.steps[which[0]].span[1]))}</i>` : esc(clip(d.command, 2000))}</div>` : '') + body;
+    },
+    afterDetail(n, pane) { if (n.data?.steps) animate(pane, true); } });
+}
+async function openTree(scope) {
+  $('#treepane').hidden = false; $('#treeview').innerHTML = '<p>Drawing…</p>';
+  if (scope) $('#treescope').value = scope;
+  try { TV.lib ||= await import(`${B}/tree.mjs`); } catch { $('#treeview').innerHTML = '<p>The tree could not be loaded: the watcher did not answer.</p>'; return; }
+  const src = await treeSource(); TV.events = src.events; TV.id = src.id;
+  for (const a of [$('#treeopen'), $('#treeexport')]) { a.hidden = !src.id; }
+  if (src.id) { $('#treeopen').href = exportUrl(src.id); $('#treeexport').href = exportUrl(src.id, '&download=1'); }
+  drawTree();
+}
+// One file with everything: the tree, what is behind each node, and every action in order.
+async function exportReport() { const src = await treeSource(); if (!src.id) { openTree('all'); return; } const a = document.createElement('a'); a.href = exportUrl(src.id, '&download=1'); a.download = ''; document.body.appendChild(a); a.click(); a.remove(); }
+$('#feedtree').onclick = (e) => { e.stopPropagation(); openTree(RP.on ? 'all' : 'last'); };
+$('#treeclose').onclick = () => { $('#treepane').hidden = true; TV.view?.destroy(); TV.view = null; };
+$('#treescope').onchange = drawTree;
+$('#ttree').onclick = () => openTree('all');
+stage.addEventListener('click', (e) => { const b = e.target.closest('[data-tree],[data-export]'); if (!b) return; if (b.dataset.tree) openTree(b.dataset.tree); else exportReport(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#treepane').hidden && $('#sheet').hidden) $('#treeclose').click(); });
+const fmtDay = (ts) => new Date(ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const span = (ms) => (ms < 60_000 ? `${Math.round(ms / 1000)} s` : ms < 3_600_000 ? `${Math.round(ms / 60_000)} min` : `${(ms / 3_600_000).toFixed(1)} h`);
+async function openHistory() {
+  $('#hist').hidden = false; $('#histlist').innerHTML = '<p class="note" style="padding:10px">Loading…</p>';
+  const r = await api('/recordings');
+  if (!r.ok) { $('#histlist').innerHTML = `<p class="note" style="padding:10px">${esc(r.error || 'History is not available.')}</p>`; return; }
+  $('#histnote').textContent = `${r.recordings.length} session${r.recordings.length === 1 ? '' : 's'} · kept ${r.keepDays} days in ${r.dir}`;
+  $('#histlist').innerHTML = r.recordings.map((m) => `<div class="rec" data-id="${esc(m.id)}"><h4>${esc(agentName(m.agent))} · ${esc(m.title || '')}<small>${esc(fmtDay(m.first))} · ${esc(span(m.last - m.first))}</small></h4><p>${esc(m.firstPrompt || 'No request recorded')}</p><div><button data-act="replay">Replay</button><a href="${exportUrl(m.id)}" target="_blank">Tree</a><a href="/export?id=${encodeURIComponent(m.id)}&format=md" target="_blank">Report</a><a href="/export?id=${encodeURIComponent(m.id)}&format=md&download=1">.md</a><a href="/export?id=${encodeURIComponent(m.id)}&format=json&download=1">.json</a><span>${m.tools} action${m.tools === 1 ? '' : 's'} · ${m.prompts} request${m.prompts === 1 ? '' : 's'}</span></div></div>`).join('') || '<p class="note" style="padding:10px">Nothing recorded yet. Sessions are recorded while agentpeek is running.</p>';
+}
+$('#histbtn').onclick = openHistory; $('#histclose').onclick = () => { $('#hist').hidden = true; };
+$('#histlist').onclick = (e) => { const b = e.target.closest('button[data-act=replay]'); if (b) startReplay(b.closest('.rec').dataset.id); };
+function resetView(key) { S.sessions.clear(); S.tools.clear(); S.queue = []; S.cur = null; S.ambient = undefined; S.lastTool = null; feed.innerHTML = ''; procsEl.innerHTML = ''; S.pinned = key; S.watch = key; S.thinkSince = Date.now(); }
+const isAction = (e) => e.type === 'tool' || e.type === 'prompt';
+function seek(i) {
+  clearTimeout(RP.timer); const key = RP.events[0]?.session; resetView(key);
+  i = Math.max(0, Math.min(RP.events.length, i));
+  // Everything before the point goes straight to the list; the point itself is played.
+  for (let k = 0; k < i; k++) onEvent(structuredClone(RP.events[k]), { live: false });
+  RP.i = i; drawTransport(); if (RP.playing) step();
+}
+function step() {
+  clearTimeout(RP.timer); if (!RP.on || !RP.playing) return;
+  if (RP.i >= RP.events.length) { RP.playing = false; drawTransport(); return; }
+  if (S.queue.length > 5) { RP.timer = setTimeout(step, 150); return; } // let the stage finish what it has
+  const ev = RP.events[RP.i]; onEvent(structuredClone(ev), { live: true }); RP.i++; drawTransport();
+  const next = RP.events[RP.i]; const speed = Number($('#tspeed').value) || 1;
+  RP.timer = setTimeout(step, next ? Math.max(40, Math.min(2500, next.ts - ev.ts) / speed) : 0);
+}
+function drawTransport() {
+  const n = RP.events.length; const cur = RP.events[Math.min(RP.i, n - 1)];
+  $('#tseek').max = n; $('#tseek').value = RP.i; $('#tplay').textContent = RP.playing ? 'Pause' : RP.i >= n ? 'Again' : 'Play';
+  $('#tinfo').innerHTML = `Replaying <b>${esc(agentName(RP.meta?.agent))} · ${esc(RP.meta?.title || '')}</b> · ${cur ? esc(new Date(cur.ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })) : ''} · ${RP.i} / ${n}`;
+}
+async function startReplay(id) {
+  const r = await api(`/recording?id=${encodeURIComponent(id)}`);
+  if (!r.ok || !r.events.length) { $('#histnote').textContent = r.error || 'That recording is empty.'; return; }
+  RP.on = true; RP.id = id; RP.events = r.events; RP.playing = true;
+  RP.meta = { agent: r.events[0].agent, title: base(r.events.find((e) => e.cwd)?.cwd || '') };
+  document.body.classList.add('replay'); $('#hist').hidden = true; $('#transport').hidden = false; $('#pick').disabled = true;
+  const q = `${B}/export?id=${encodeURIComponent(id)}`; $('#texmd').href = `${q}&format=md`; $('#texall').href = exportUrl(id, '&download=1'); $('#tdlmd').href = `${q}&format=md&download=1`; $('#tdljson').href = `${q}&format=json&download=1`;
+  seek(0);
+}
+$('#tplay').onclick = () => { if (RP.i >= RP.events.length) { RP.playing = true; seek(0); return; } RP.playing = !RP.playing; drawTransport(); if (RP.playing) step(); else clearTimeout(RP.timer); };
+$('#tseek').oninput = (e) => seek(Number(e.target.value));
+const jump = (dir) => { let k = RP.i + (dir > 0 ? 0 : -2); while (k >= 0 && k < RP.events.length && !isAction(RP.events[k])) k += dir; if (dir > 0 && k < RP.events.length) { const was = RP.playing; RP.playing = false; seek(k); RP.playing = true; step(); RP.playing = was; if (!was) clearTimeout(RP.timer); drawTransport(); } else seek(Math.max(0, k)); };
+$('#tprev').onclick = () => jump(-1); $('#tnext').onclick = () => jump(1);
+$('#tlive').onclick = () => location.reload();
+document.addEventListener('keydown', (e) => { if (RP.on && e.code === 'Space' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) { e.preventDefault(); $('#tplay').click(); } });
+
+// ── kiosk / always-on phone & spare screen mode (?kiosk=1) ───────────────────────────────────
+const KIOSK = new URLSearchParams(location.search).get('kiosk') === '1';
+if (KIOSK) {
+  document.body.classList.add('kiosk');
+  let wake = null;
+  const keepAwake = () => { if (!document.hidden && navigator.wakeLock?.request) navigator.wakeLock.request('screen').then((w) => { wake = w; }, () => {}); };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !wake) keepAwake(); });
+  keepAwake();
+}
+
+// ── connection ────────────────────────────────────────────────────────────────────────────────
+function connect() {
+  const es = new EventSource(`${B}/events`);
+  es.addEventListener('hello', (e) => {
+    const h = JSON.parse(e.data); if (S.build && h.build && S.build !== h.build) { location.reload(); return; } S.build = h.build; S.home = h.home; S.history = h.history; S.labels = h.labels || {}; S.controls = h.controls || {}; S.readOnly = !!h.readOnly; $('#histbtn').hidden = !h.recording || S.readOnly || KIOSK; if (S.readOnly) { $('#mach').hidden = true; if (!$('#rotag')) { const b = document.createElement('span'); b.id = 'rotag'; b.className = 'ro-tag'; b.textContent = 'Watch-only'; $('header').insertBefore(b, $('#proj')); } } if (RP.on) return; R.on = !!h.input && !S.readOnly && !KIOSK; R.token = h.token || ''; R.askUi = h.askUi || 'frame'; S.setup = h.setup || null; R.targets = null; R.forKey = null; onAsks(h.asks);
+    S.sessions.clear(); S.tools.clear(); S.watch = null; S.queue = []; S.cur = null; S.ambient = undefined; feed.innerHTML = '';
+    for (const s of h.sessions) S.sessions.set(s.key, { ...s });
+    refreshPick();
+    const latest = h.sessions.find((s) => s.state !== 'idle' && inProject(s)) || h.sessions.find(inProject);
+    if (latest) { S.watch = S.pinned || latest.key; S.thinkSince = Date.now(); for (const ev of h.history) onEvent(ev, { live: false }); const s = S.sessions.get(S.watch); const l = h.sessions.find((x) => x.key === S.watch); if (s && l) s.state = l.state; }
+  });
+  es.onmessage = (e) => { const ev = JSON.parse(e.data); if (ev.type === 'asks') { onAsks(ev.asks); return; } if (RP.on) return; (S.history ||= []).push(ev); if (S.history.length > 800) S.history.splice(0, 200); onEvent(ev, { live: !ev.replay }); };
+  es.onerror = () => { statusEl.innerHTML = MACH ? `Connecting to ${esc(MACH)}…` : 'Lost the watcher. Reconnecting…'; if (MACH) machines(); };
+}
+// The machine list: this one first; others only when some were added (agentpeek machines add).
+async function machines() {
+  const r = await fetch('/machines').then((x) => x.json()).catch(() => null); const sel = $('#mach');
+  if (!r || !r.ok) return;
+  const list = r.machines || []; const mine = list.find((m) => m.name === MACH);
+  sel.hidden = !list.length && !MACH;
+  sel.innerHTML = `<option value="">This machine</option>` + list.map((m) => `<option value="${esc(m.name)}"${m.name === MACH ? ' selected' : ''}>${esc(m.name)}${m.state === 'failed' ? ' (not reachable)' : ''}</option>`).join('') + (MACH && !mine ? `<option value="${esc(MACH)}" selected>${esc(MACH)} (not in the list)</option>` : '');
+  if (MACH && !mine) statusEl.innerHTML = `No machine named ${esc(MACH)}. Add it with: agentpeek machines add ${esc(MACH)}`;
+  else if (mine && mine.state === 'failed') statusEl.innerHTML = `${esc(mine.error || `Cannot reach ${MACH}`)}. Trying again…`;
+}
+$('#mach').onchange = (e) => { const q = new URLSearchParams(); if (e.target.value) q.set('m', e.target.value); if (S.project) q.set('project', S.project); location.search = q.toString(); };
+if (!KIOSK) machines();
+connect();
+</script>
+</body>
+</html>

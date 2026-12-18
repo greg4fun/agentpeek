@@ -1,0 +1,40 @@
+
+
+
+
+
+
+
+
+
+
+
+                             Select model                                     esc
+
+                             Search
+
+                           ● Big Pickle                                      Free
+                             DeepSeek V4.1 Flash Free                        Free
+                             Flint 40B Free                                  Free
+                             Hy4 flash Free                                  Free
+                  ┃          Iceman Free                                     Free
+                  ┃  Ask     MiMo-V2.6-Flash Free                            Free
+                  ┃          Muse Ember 1.1 Free                             Free
+                  ┃  Buil    Nemotron 3.5 Lightning Free                     Free
+                  ╹▀▀▀▀▀▀    Nemotron 3.5 Super VL Free                      Free    ▀▀▀▀▀▀▀▀
+                             Seaglass Alpha Free                             Free    commands
+                             SubQ Savant 1.4 Free                            Free
+                             Tidepool Alpha Free                             Free
+                             Tinsel Alpha Free                               Free
+
+
+
+                             View all providers ctrl+a
+
+
+
+
+
+
+  /tmp/work                                               1.14.19
+
