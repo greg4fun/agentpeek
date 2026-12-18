@@ -15,12 +15,12 @@ It works with whatever agent you use. **Zero plugins, zero config, zero npm depe
 ## Quick start
 
 ```bash
-npx agentpeek                 # open the live window; follows whichever agent is working
-npx agentpeek --phone         # watch-only LAN mode + QR code for a phone or spare desk screen
-npx agentpeek demo            # try it right now: plays every animated scene on your current folder
+npx @greg4fun/agentpeek                 # open the live window; follows whichever agent is working
+npx @greg4fun/agentpeek --phone         # watch-only LAN mode + QR code for a phone or spare desk screen
+npx @greg4fun/agentpeek demo            # try it right now: plays every animated scene on your current folder
 ```
 
-Or install globally (`npm i -g agentpeek`):
+Or install globally (`npm i -g @greg4fun/agentpeek`) to get the short `agentpeek` command:
 
 ```
 agentpeek                          open the window; it follows whichever agent is working
@@ -46,7 +46,7 @@ Turn an old phone, tablet, or small spare monitor on your desk into a live alway
 your agents:
 
 ```bash
-npx agentpeek --phone
+npx @greg4fun/agentpeek --phone
 ```
 
 `agentpeek` prints a local Wi-Fi URL (`http://<your-ip>:7348/?kiosk=1`) and a terminal QR code. Scan
@@ -88,7 +88,7 @@ Any language. Events are JSON; the whole protocol is in [PROTOCOL.md](PROTOCOL.m
 JavaScript, with the chat messages you already have (OpenAI, Ollama and Anthropic shapes):
 
 ```js
-import { createReporter } from 'agentpeek';
+import { createReporter } from '@greg4fun/agentpeek';
 const viz = createReporter({ agent: 'my-agent' });
 
 viz.message(userMessage);        // the prompt
@@ -289,7 +289,7 @@ No model draws any of this. `lib/tree.mjs` is a small library without dependenci
 events always give the same picture. It draws any tree, not only sessions:
 
 ```js
-import { renderTree, mountView, sessionTree } from 'agentpeek/tree';
+import { renderTree, mountView, sessionTree } from '@greg4fun/agentpeek/tree';
 
 renderTree({ label: 'build', children: [{ label: 'compile', kind: 'run', ms: 4200 }, { label: 'test', kind: 'check', status: 'failed' }] }); // → an SVG string
 mountView(element, { root, stats: [{ label: 'steps', value: '2' }] });   // in a page: the tree, clickable, with the details panel
@@ -370,7 +370,7 @@ belong to their tools and can change with a release; a record agentpeek does not
   output (`applyOutput`). Tool and argument names of all the agents above map to the same scenes.
 - `lib/agents.mjs`: the agent registry: where each keeps its sessions, which reader it uses.
 - `lib/sources.mjs`, `lib/sources-more.mjs`: one session record → events (pure), per agent.
-- `lib/client.mjs`: `createReporter`, what `import 'agentpeek'` gives.
+- `lib/client.mjs`: `createReporter`, what `import '@greg4fun/agentpeek'` gives.
 - `lib/proc.mjs`: process tree watcher, strace line parser.
 - `lib/reach.mjs`, `lib/pty-bridge.py`: finding the agent's terminal and typing into it.
 - `lib/record.mjs`, `lib/report.mjs`: the recordings, and a session → audit report (pure).

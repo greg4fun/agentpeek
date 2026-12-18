@@ -62,7 +62,7 @@ const HELP = `agentpeek: see what an AI coding agent is doing, as it does it.
 
 Nothing is installed in the agent. Claude Code, Codex, Gemini CLI, OpenCode, Kimi Code, Qwen Code,
 Pi and lph are read from the session records they already write; any other agent is drawn from
-the processes it starts. From your own code: import { createReporter } from 'agentpeek'.
+the processes it starts. From your own code: import { createReporter } from '@greg4fun/agentpeek'.
 It listens on 127.0.0.1 by default. With --phone or --lan, remote devices on your Wi-Fi are
 watch-only (they cannot type, stop agents, or use SSH relays); another machine is reached through ssh.`;
 
