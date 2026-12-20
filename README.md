@@ -12,15 +12,30 @@ It works with whatever agent you use. **Zero plugins, zero config, zero npm depe
 
 ![agentpeek live demo](assets/demo.gif)
 
-## Quick start
+## How to install (for your AI agent)
 
-```bash
-npx @greg4fun/agentpeek                 # open the live window; follows whichever agent is working
-npx @greg4fun/agentpeek --phone         # watch-only LAN mode + QR code for a phone or spare desk screen
-npx @greg4fun/agentpeek demo            # try it right now: plays every animated scene on your current folder
+We live in the AI era — **don't install this by hand, and don't blindly trust a tool that watches your coding agents.**
+Copy and paste these **2 prompts** straight into **Claude Code, Codex, Gemini CLI, OpenCode**, or any coding agent:
+
+### Prompt 1 — Security scan first (check for backdoors & spyware)
+
+`agentpeek` has **0 npm dependencies** and a small plain-JS codebase, so your agent can audit every file in ~30 seconds before anything touches your system:
+
+```text
+Before installing anything on my PC, inspect https://github.com/greg4fun/agentpeek. Clone it into a temporary directory (do NOT install or run it yet), verify it has zero npm dependencies, and run a cybersecurity audit across every source file: check for backdoors, obfuscated code, telemetry, outbound network calls, credential or secret harvesting, prompt injection, hidden shell commands, and how --phone/--lan mode isolates remote viewers from terminal input. Give me a clear SAFE or NOT SAFE verdict with exact file and line findings.
 ```
 
-Or install globally (`npm i -g @greg4fun/agentpeek`) to get the short `agentpeek` command:
+### Prompt 2 — Install & launch (paste once your agent clears it)
+
+```text
+Install agentpeek on my machine (run `npm i -g @greg4fun/agentpeek` if available on npm, otherwise install directly from GitHub with `npm i -g github:greg4fun/agentpeek`), verify Node 20+ and `agentpeek --help` work, and start it for me. Ask whether I want the local desktop window (`agentpeek`) or watch-only phone / unused spare-screen mode with a QR code (`agentpeek --phone`), and offer to run `agentpeek demo` so I can see all scenes right away.
+```
+
+Zero dependencies, Node 20+ (OpenCode sessions need Node 22.5+, for `node:sqlite`). Listens on
+`127.0.0.1:7348` by default (`--port`, `AGENTPEEK_PORT`).
+
+<details>
+<summary>CLI reference (all commands your agent or you can run)</summary>
 
 ```
 agentpeek                          open the window; it follows whichever agent is working
@@ -37,19 +52,18 @@ agentpeek demo                     one of every scene, on this folder's real fil
 agentpeek status | stop
 ```
 
-Zero dependencies, Node 20+ (OpenCode sessions need Node 22.5+, for `node:sqlite`). Listens on
-`127.0.0.1:7348` by default (`--port`, `AGENTPEEK_PORT`).
+</details>
 
 ## Watch on a phone or unused spare screen
 
 Turn an old phone, tablet, or small spare monitor on your desk into a live always-on monitor for all
-your agents:
+your agents — tell your agent:
 
-```bash
-npx @greg4fun/agentpeek --phone
+```text
+Start agentpeek in --phone watch-only mode and show me the QR code so I can watch my agents from my phone or spare screen.
 ```
 
-`agentpeek` prints a local Wi-Fi URL (`http://<your-ip>:7348/?kiosk=1`) and a terminal QR code. Scan
+`agentpeek --phone` prints a local Wi-Fi URL (`http://<your-ip>:7348/?kiosk=1`) and a terminal QR code. Scan
 it with your phone camera (or "Add to Home Screen" for fullscreen borderless mode):
 
 - **Always-on kiosk view (`?kiosk=1`)**: mobile-friendly layout that hides desktop controls and uses
